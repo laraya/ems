@@ -1,0 +1,33 @@
+# Voltage control with OpenReac - KPG 193 2025
+data_root = "data/kpg-193"
+year = 2025
+mode = "openreac"          # or "baseline" (no AMPL)
+workers = 4
+
+hydro_q_ratio = 0.5
+hvdc_q_mode = "case"
+loss_factor = 0.012
+
+fallback_to_case_limits = true
+active_power_variation_rate = 0.0   # keep economic-dispatch P
+penalty_units_reactive = 0.1
+reactive_slack_buses_mode = "NO_GENERATION"
+log_level_ampl = "ERROR"
+log_level_solver = "NOTHING"
+
+max_switch_per_day = 4
+switch_penalty = 0.05
+step_scale_mvar = 50.0
+
+# operating band given to OpenReac (pu)
+[voltage_bands.154]
+vmin = 1.00
+vmax = 1.04
+
+[voltage_bands.345]
+vmin = 1.00
+vmax = 1.04
+
+[voltage_bands.765]
+vmin = 1.00
+vmax = 1.04

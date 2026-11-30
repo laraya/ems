@@ -39,3 +39,14 @@ pytest
 ```
 
 데이터가 없으면 통합 테스트는 건너뛴다(`KPG193_ROOT` 환경변수로 경로 지정 가능).
+
+## OpenReac 기반 전압제어
+
+[PowSyBl OpenReac](https://github.com/powsybl/powsybl-optimizer)으로 같은 문제를 푸는 구현
+(`ems.openreac`). AMPL과 비선형 솔버(Knitro 또는 Ipopt)가 필요하다. 설치·설정·모델 변환은
+[docs/openreac_voltage_control.md](docs/openreac_voltage_control.md) 참고.
+
+```bash
+pip install -e ".[openreac]"
+python -m ems.openreac --config configs/openreac_2025.toml
+```

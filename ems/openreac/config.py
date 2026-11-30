@@ -1,0 +1,85 @@
+"""Configuration of the OpenReac-based voltage control study."""
+
+from __future__ import annotations
+
+import tomllib
+from dataclasses import dataclass, field, fields
+from pathlib import Path
+
+
+@dataclass
+class Band:
+    """Voltage limits (pu) given to OpenReac for one nominal voltage level.
+
+    ``None`` keeps the MATPOWER case limits (154 kV: 0.90-1.10,
+    345/765 kV: 0.95-1.05)."""
+
+    vmin: float | None = 1.00
+    vmax: float | None = 1.04
+
+
+@dataclass
+class ORConfig:
+    data_root: Path = Path("data/kpg-193")
+    year: int = 2025
+
+    # --- modelling (same meaning as ems.vsc) ---------------------------------
+    hydro_q_ratio: float = 0.5
+    hvdc_q_mode: str = "case"
+    # loss allowance added to the economic dispatch demand (fraction of load)
+    loss_factor: float = 0.012
+
+    # --- OpenReac -------------------------------------------------------------
+    voltage_bands: dict[int, Band] = field(
+        default_factory=lambda: {154: Band(), 345: Band(), 765: Band()}
+    )
+    # Retry with the case limits when OpenReac fails within the bands above.
+    fallback_to_case_limits: bool = True
+    # OpenReac objective weights (see powsybl-optimizer docs). alpha = 0 keeps
+    # active power at the economic-dispatch targets (only quadratic deviation is
+    # penalised); alpha = 1 minimises total generation, i.e. it re-dispatches
+    # units freely to cut losses and ignores generation cost.
+    active_power_variation_rate: float = 0.0
+    penalty_units_reactive: float = 0.1
+    # pypowsybl enum names: NO_GENERATION / CONFIGURED / ALL_BUSES
+    reactive_slack_buses_mode: str = "NO_GENERATION"
+    log_level_ampl: str = "ERROR"
+    log_level_solver: str = "NOTHING"
+
+    # --- switched shunts --------------------------------------------------------
+    max_switch_per_day: int = 4
+    switch_penalty: float = 0.05
+    step_scale_mvar: float = 50.0
+
+    # --- execution --------------------------------------------------------------
+    # "openreac": optimise with OpenReac (needs AMPL + solver)
+    # "baseline": no optimisation; case voltage targets, switched shunts off
+    mode: str = "openreac"
+    workers: int = 4
+
+    @classmethod
+    def from_toml(cls, path: str | Path, **overrides) -> "ORConfig":
+        with open(path, "rb") as fh:
+            raw = tomllib.load(fh)
+        return cls.from_dict({**raw, **overrides})
+
+    @classmethod
+    def from_dict(cls, raw: dict) -> "ORConfig":
+        known = {f.name for f in fields(cls)}
+        unknown = set(raw) - known
+        if unknown:
+            raise ValueError(f"unknown config keys: {sorted(unknown)}")
+        kw = dict(raw)
+        if "data_root" in kw:
+            kw["data_root"] = Path(kw["data_root"])
+        if "voltage_bands" in kw:
+            kw["voltage_bands"] = {
+                int(k): v if isinstance(v, Band) else Band(**v) for k, v in kw["voltage_bands"].items()
+            }
+        if kw.get("mode", "openreac") not in ("openreac", "baseline"):
+            raise ValueError("mode must be 'openreac' or 'baseline'")
+        return cls(**kw)
+
+    @property
+    def year_root(self) -> Path:
+        return Path(self.data_root) / f"kpg193_v2_0_0_{self.year}"
