@@ -1,0 +1,59 @@
+"""Tests of the Gymnasium voltage-control environment (needs pypowsybl,
+gymnasium and the KPG 193 data)."""
+
+import os
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+pytest.importorskip("gymnasium")
+pytest.importorskip("pypowsybl")
+
+from ems.rl.config import RLConfig  # noqa: E402
+
+ROOT = Path(os.environ.get("KPG193_ROOT", Path(__file__).parents[1] / "data/kpg-193"))
+pytestmark = pytest.mark.skipif(not (ROOT / "kpg193_v2_0_0_2025").is_dir(), reason="KPG 193 data not available")
+
+
+@pytest.fixture(scope="module")
+def env():
+    from ems.rl.env import KPGVoltageEnv
+
+    return KPGVoltageEnv(RLConfig(data_root=ROOT))
+
+
+def test_gymnasium_api(env):
+    from gymnasium.utils.env_checker import check_env
+
+    check_env(env, skip_render_check=True)
+    assert env.action_space.nvec.size == 13 + 20 + 14
+
+
+def test_episode_and_budget(env):
+    obs, info = env.reset(seed=1, options={"day": 8})
+    assert obs.shape == env.observation_space.shape and info["day"] == 8
+    total_ops, steps = 0, 0
+    done = False
+    while not done:
+        a = np.full(env.n_dev, 2)  # try to step every device up every hour
+        obs, r, done, trunc, info = env.step(a)
+        total_ops += info["ops_shunt"] + info["ops_tap"] + info["ops_gen_v"]
+        steps += 1
+        assert np.isfinite(r)
+        assert (env.pos >= 0).all() and (env.pos < env.npos).all()
+        assert (env.ops_left >= 0).all()
+    assert steps == 24
+    assert total_ops <= env.budget.sum()
+
+
+def test_masks_block_exhausted_devices(env):
+    env.reset(options={"day": 15})
+    env.ops_left[:] = 0
+    m = env.action_masks().reshape(env.n_dev, 3)
+    assert m[:, 1].all() and not m[:, 0].any() and not m[:, 2].any()
+
+
+def test_split_disjoint():
+    tr, te = RLConfig().split_days(365)
+    assert not set(tr) & set(te) and len(tr) + len(te) == 365

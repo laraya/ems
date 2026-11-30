@@ -51,3 +51,13 @@ pip install -e ".[openreac]"
 tools/install_ipopt.sh && export IPOPT_EXECUTABLE=~/.local/ems-solvers/ipopt-env/bin/ipopt
 python -m ems.openreac --config configs/openreac_2025.toml
 ```
+
+## 강화학습 기반 이산 전압제어
+
+조상설비·변압기 탭·지역 발전기 전압 설정값을 Gymnasium 환경에서 MaskablePPO로 학습한다(`ems.rl`).
+목적은 손실 최소화와 설비 조작 횟수 최소화. 자세한 내용은 [docs/rl_voltage_control.md](docs/rl_voltage_control.md).
+
+```bash
+pip install -e ".[openreac,rl]"
+python -m ems.rl train --config configs/rl_2025.toml
+```

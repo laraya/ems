@@ -17,10 +17,12 @@ dependencies = [
 [project.optional-dependencies]
 test = ["pytest>=7"]
 openreac = ["pypowsybl>=1.17", "pyomo>=6.7"]
+rl = ["gymnasium>=1.0", "stable-baselines3>=2.3", "sb3-contrib>=2.3", "torch>=2.2"]
 
 [project.scripts]
 ems-vsc = "ems.vsc.cli:main"
 ems-openreac = "ems.openreac.cli:main"
+ems-rl = "ems.rl.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["ems*"]
