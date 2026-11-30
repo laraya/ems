@@ -45,7 +45,19 @@ def model():
     from ems.openreac.runner import HourlyModel
     from ems.vsc.dataset import KPGDataset
 
-    cfg = ORConfig(data_root=ROOT, mode="baseline")
+    # ideal voltage-class transformers (no taps) reproduce the KPG case
+    cfg = ORConfig(data_root=ROOT, mode="baseline", tap_control=False)
+    return HourlyModel(KPGDataset(cfg.year_root, cfg.year), cfg)
+
+
+@pytest.fixture(scope="module")
+def tap_model():
+    if not HAS_DATA:
+        pytest.skip("KPG 193 data not available")
+    from ems.openreac.runner import HourlyModel
+    from ems.vsc.dataset import KPGDataset
+
+    cfg = ORConfig(data_root=ROOT, mode="openreac", tap_control=True, ipopt_executable=IPOPT)
     return HourlyModel(KPGDataset(cfg.year_root, cfg.year), cfg)
 
 
@@ -86,7 +98,7 @@ def test_pyomo_reac_matches_load_flow(model):
 
     ds, n = model.ds, model.n
     model.set_hour(ds.day(100), 13, [0] * len(model.switched))
-    model._set_limits(model.band_vmin, model.band_vmax)
+    model._set_limits(model.band_vmin, model.band_vmax, model.aux_band)
     pp.loadflow.run_ac(n, model.lf_params)
     # shunts fixed: with variable shunts the applied (rounded) sections differ
     r = pyomo_reac.solve(n, pyomo_reac.ReacOptions(ipopt_executable=IPOPT), None)
@@ -120,3 +132,49 @@ def test_openreac_hour_ampl(model):
     ok, relax, _ = model.openreac(variable_shunts=True)
     assert ok, relax
     assert model.loadflow()["status"] == "CONVERGED"
+
+
+def test_tap_dp_budget_and_tracking():
+    from ems.openreac.taps import schedule_taps, tap_operations
+
+    target = np.r_[np.full(8, 8.0), np.full(8, 12.0), np.full(8, 6.0)]
+    free = schedule_taps(17, target, max_ops=50, penalty=0.0, initial=8)
+    assert np.array_equal(free, target.astype(int))
+    for budget in (0, 2, 5):
+        path = schedule_taps(17, target, max_ops=budget, penalty=0.0, initial=8)
+        assert tap_operations(path, 8) <= budget
+    nan = np.full(24, np.nan)
+    assert (schedule_taps(17, nan, max_ops=4, penalty=0.01, initial=3) == 3).all()
+
+
+@pytest.mark.skipif(IPOPT is None, reason="Ipopt executable not found")
+def test_tap_hour_pyomo(tap_model):
+    m = tap_model
+    assert len(m.taps) == 130
+    m.set_hour(m.ds.day(100), 13, None)
+    ok, relax, ind = m.openreac(variable_shunts=True, variable_taps=True)
+    assert ok, ind
+    taps = m.tap_positions()
+    assert taps.min() >= 0 and taps.max() <= m.cfg.tap_positions - 1
+    assert (taps != m.tap_neutral).any()
+    lf = m.loadflow()
+    assert lf["status"] == "CONVERGED"
+    assert 0.98 < lf["vm"].min() and lf["vm"].max() < 1.06
+
+
+@pytest.mark.skipif(IPOPT is None, reason="Ipopt executable not found")
+def test_pyomo_variable_ideal_transformers():
+    """Variable ratios on zero-impedance transformers use the ideal model."""
+    if not HAS_DATA:
+        pytest.skip("KPG 193 data not available")
+    from ems.openreac import pyomo_reac
+    from ems.openreac.runner import HourlyModel
+    from ems.vsc.dataset import KPGDataset
+
+    cfg = ORConfig(data_root=ROOT, tap_control=True, tap_transformer_xk=1e-7, ipopt_executable=IPOPT)
+    m = HourlyModel(KPGDataset(cfg.year_root, cfg.year), cfg)
+    m.set_hour(m.ds.day(1), 1, None)
+    m._set_limits(m.band_vmin, m.band_vmax, m.aux_band)
+    r = pyomo_reac.solve(m.n, pyomo_reac.ReacOptions(ipopt_executable=IPOPT), None, m.taps)
+    assert r.ok, r.status
+    assert len(r.tap_rho) == 130 and r.tap_rho.between(0.9 - 1e-6, 1.1 + 1e-6).all()

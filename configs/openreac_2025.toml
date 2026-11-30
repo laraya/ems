@@ -18,6 +18,18 @@ reactive_slack_buses_mode = "NO_GENERATION"
 log_level_ampl = "ERROR"
 log_level_solver = "NOTHING"
 
+max_reactive_slack_mvar = 1.0
+
+# on-load tap changers on the 130 voltage-class transformers (assumed data)
+tap_control = true
+tap_transformer_xk = 0.15        # leakage reactance, pu on own rating
+tap_rho_min = 0.90
+tap_rho_max = 1.10
+tap_positions = 17               # 1.25 % per step
+max_tap_ops_per_day = 10
+tap_op_penalty = 0.01
+penalty_transfo_ratio = 10.0
+
 max_switch_per_day = 4
 switch_penalty = 0.05
 step_scale_mvar = 50.0

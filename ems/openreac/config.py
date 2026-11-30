@@ -35,6 +35,9 @@ class ORConfig:
     )
     # Retry with the case limits when OpenReac fails within the bands above.
     fallback_to_case_limits: bool = True
+    # A solution using more reactive slack than this (Mvar, sum over buses) is
+    # treated as not holding the limits, and the next limits are tried.
+    max_reactive_slack_mvar: float = 1.0
     # OpenReac objective weights (see powsybl-optimizer docs). alpha = 0 keeps
     # active power at the economic-dispatch targets (only quadratic deviation is
     # penalised); alpha = 1 minimises total generation, i.e. it re-dispatches
@@ -45,6 +48,25 @@ class ORConfig:
     reactive_slack_buses_mode: str = "NO_GENERATION"
     log_level_ampl: str = "ERROR"
     log_level_solver: str = "NOTHING"
+
+    # --- transformer taps -----------------------------------------------------
+    # OLTC on the voltage-class transformers (the auxiliary 345/154, 765/345 and
+    # 765/154 kV transformers of iidm.py). KPG 193 has no transformer data, so
+    # the tap range below is an assumption (default +/-10 %, 17 positions =
+    # 1.25 % per step). rho multiplies the side-1 (remote voltage class) ratio.
+    tap_control: bool = True
+    # leakage reactance of the tap transformers, pu on their own rating (= sum of
+    # rateA of the routes they feed). Only used with tap_control.
+    tap_transformer_xk: float = 0.15
+    tap_rho_min: float = 0.90
+    tap_rho_max: float = 1.10
+    tap_positions: int = 17
+    max_tap_ops_per_day: int = 10  # tap operations (one step = one operation) per transformer per day
+    tap_op_penalty: float = 0.01   # DP penalty per operation, in (tap positions)^2 units
+    # OpenReac objective weight on (rho - rho_0)^2 (OpenReac default 0). Without it
+    # the taps are degenerate (many equivalent settings), ~120 of 130 move and the
+    # rounded positions no longer hold the band; 10 moves only the useful ~20.
+    penalty_transfo_ratio: float = 10.0
 
     # --- switched shunts --------------------------------------------------------
     max_switch_per_day: int = 4

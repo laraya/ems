@@ -12,6 +12,9 @@ susceptances. The network is therefore built element by element:
 * conventional units ``G<gen_id>``, hydro ``H<bus>``, pumped storage ``P<bus>``
 * one load per bus ``L<bus>`` (demand minus solar/wind), HVDC terminals as
   fixed loads ``DC<k>F`` / ``DC<k>T``
+* optional on-load tap changers on the auxiliary voltage-class transformers
+  (``cfg.tap_control``; the transformers then get a leakage reactance, see
+  ``aux_x_pu``)
 * fixed shunts (one section) and switched shunts (non-linear sections with the
   cumulative steps of the bus metadata) ``SH<bus>``
 """
@@ -74,7 +77,7 @@ def build_network(ds: KPGDataset, cfg: ORConfig) -> pp.network.Network:
     # is therefore modelled as a kV1 line to an auxiliary kV1 bus inside
     # substation t, plus a 1.0 pu-ratio transformer of negligible impedance
     # (TX_X_PU) between the auxiliary bus and bus t.
-    lines, aux = [], {}
+    lines, aux, aux_rating = [], {}, {}
     for k, br in enumerate(case["branch"]):
         f, t = int(br[F_BUS]), int(br[T_BUS])
         if br[BR_STATUS] <= 0:
@@ -84,6 +87,7 @@ def build_network(ds: KPGDataset, cfg: ORConfig) -> pp.network.Network:
             vl2, b2 = vl_id(t), bus_id(t)
         else:
             vl2, b2 = aux.setdefault((t, kv[f]), (f"VL{t}x{int(kv[f])}", f"B{t}x{int(kv[f])}"))
+            aux_rating[(t, kv[f])] = aux_rating.get((t, kv[f]), 0.0) + br[RATE_A]
         lines.append(dict(id=f"LN{k + 1}", voltage_level1_id=vl_id(f), bus1_id=bus_id(f),
                           voltage_level2_id=vl2, bus2_id=b2,
                           r=br[BR_R] * zb, x=br[BR_X] * zb, g1=0.0, g2=0.0,
@@ -100,9 +104,11 @@ def build_network(ds: KPGDataset, cfg: ORConfig) -> pp.network.Network:
             voltage_level1_id=[aux[k][0] for k in keys], bus1_id=[aux[k][1] for k in keys],
             voltage_level2_id=[vl_id(t) for t, _ in keys], bus2_id=[bus_id(t) for t, _ in keys],
             rated_u1=[v for _, v in keys], rated_u2=[kv[t] for t, _ in keys],
-            r=[0.0] * len(keys), x=[TX_X_PU * kv[t] ** 2 / base for t, _ in keys],
+            r=[0.0] * len(keys), x=[aux_x_pu(aux_rating[k], cfg, base) * kv[k[0]] ** 2 / base for k in keys],
             g=[0.0] * len(keys), b=[0.0] * len(keys))
     n.create_lines(pd.DataFrame(lines).set_index("id"))
+    if aux and cfg.tap_control:
+        add_tap_changers(n, [f"TX{t}x{int(v)}" for t, v in keys], [kv[t] for t, _ in keys], cfg)
 
     # ---- loads (updated hourly) -------------------------------------------
     load_ids = [f"L{b}" for b in ids]
@@ -162,6 +168,48 @@ def build_network(ds: KPGDataset, cfg: ORConfig) -> pp.network.Network:
     n.create_shunt_compensators(pd.DataFrame(sh).set_index("id"),
                                 non_linear_model_df=pd.DataFrame(sections).set_index("id"))
     return n
+
+
+def aux_x_pu(rating_mva: float, cfg: ORConfig, base: float = 100.0) -> float:
+    """Reactance (pu on ``base``) of an auxiliary voltage-class transformer.
+
+    Without tap control the transformer is ideal (TX_X_PU), which reproduces
+    the KPG case. With tap control a leakage reactance is required - with a
+    near-zero impedance, taps that differ by one step around a loop drive
+    huge circulating currents. It is ``tap_transformer_xk`` (pu on the
+    transformer's own rating) with the rating taken as the sum of the rateA
+    of the routes the transformer feeds (an assumption: KPG 193 has no
+    transformer data)."""
+    if not cfg.tap_control:
+        return TX_X_PU
+    rating = rating_mva if rating_mva > 0 else 1000.0
+    return cfg.tap_transformer_xk * base / rating
+
+
+def tap_steps(cfg: ORConfig) -> np.ndarray:
+    """rho of each tap position (position 0 = lowest ratio)."""
+    if cfg.tap_positions < 2:
+        raise ValueError("tap_positions must be >= 2")
+    return np.linspace(cfg.tap_rho_min, cfg.tap_rho_max, cfg.tap_positions)
+
+
+def neutral_tap(cfg: ORConfig) -> int:
+    return int(np.argmin(np.abs(tap_steps(cfg) - 1.0)))
+
+
+def add_tap_changers(n: pp.network.Network, ids: list[str], kv2: list[float], cfg: ORConfig) -> None:
+    """Non-regulating on-load ratio tap changers (positions set by the optimiser).
+
+    A voltage regulation target (side 2 nominal voltage) is stored but not
+    activated; PowSyBl needs it to be defined."""
+    rho = tap_steps(cfg)
+    rtc = pd.DataFrame({"tap": neutral_tap(cfg), "low_tap": 0, "oltc": True, "regulating": False,
+                        "regulation_mode": "VOLTAGE", "regulated_side": "TWO",
+                        "regulation_value": kv2, "target_deadband": 0.0},
+                       index=pd.Index(ids, name="id"))
+    steps = pd.DataFrame({"id": np.repeat(ids, len(rho)), "rho": np.tile(rho, len(ids)),
+                          "r": 0.0, "x": 0.0, "g": 0.0, "b": 0.0}).set_index("id")
+    n.create_ratio_tap_changers(rtc, steps)
 
 
 def voltage_limits(ds: KPGDataset, cfg: ORConfig) -> tuple[np.ndarray, np.ndarray]:

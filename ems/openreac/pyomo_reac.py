@@ -19,9 +19,18 @@ Formulation (same symbols as the OpenReac documentation)::
          (P_g fixed to P^t when P^t <= Pnull or P^t >= Pmax - Pnull)
          theta_ref = 0
 
-Not ported (absent from KPG 193): transformer ratio variables, SVC, VSC/LCC
-converters, batteries, branches with one side open. Branches whose impedance is
-below ``znull`` and that have no ratio are merged (zero-impedance branches).
+Transformer ratios can be variables (OpenReac ``BRANCHCC_REGL_VAR``): the
+continuous ratio of a ratio tap changer, bounded by its lowest / highest step
+and penalised by ``penalty_transfo_ratio * (rho - rho_0)^2``; the result is
+rounded to the closest tap position, as PowSyBl does with OpenReac outputs.
+
+Branches whose impedance is below ``znull`` are zero-impedance branches: with
+a fixed ratio of 1 their buses are merged, otherwise (tap transformers) they
+are ideal transformers ``V_2 = rho V_1``, ``theta_2 = theta_1`` carrying
+free, lossless P/Q flows.
+
+Not ported (absent from KPG 193): phase shifters, SVC, VSC/LCC converters,
+batteries, branches with one side open, parallel-bundle ratio ties.
 """
 
 from __future__ import annotations
@@ -47,6 +56,7 @@ class ReacOptions:
     penalty_voltage_target_ratio: float = 0.0
     ratio_voltage_target: float = 0.5
     penalty_voltage_target_data: float = 0.0
+    penalty_transfo_ratio: float = 0.0
     reactive_slack_buses: str = "NO_GENERATION"  # ALL_BUSES / NO_GENERATION / NONE
     pnull: float = 0.01  # MW
     znull: float = 1e-4  # pu, zero-impedance merge threshold
@@ -68,6 +78,7 @@ class ReacResult:
     gen_q: pd.Series | None = None  # per generator id, Mvar (injection)
     gen_p: pd.Series | None = None
     shunt_b: pd.Series | None = None  # per variable shunt id, S
+    tap_rho: pd.Series | None = None  # per variable transformer id, tap-changer rho
 
 
 def find_ipopt(explicit: str | None = None) -> str:
@@ -94,7 +105,7 @@ class _UnionFind:
             self.p[rb] = ra
 
 
-def _network_data(n, opts: ReacOptions):
+def _network_data(n, opts: ReacOptions, variable_transformers=()):
     buses = n.get_buses()
     buses = buses[buses.connected_component == 0]  # main connected component, as OpenReac
     vl = n.get_voltage_levels()
@@ -108,6 +119,7 @@ def _network_data(n, opts: ReacOptions):
     }, index=buses.index)
 
     rows = []
+    var_t = set(variable_transformers)
     lines = n.get_lines()
     for lid, l in lines.iterrows():
         if l.bus1_id not in bus.index or l.bus2_id not in bus.index:
@@ -115,20 +127,32 @@ def _network_data(n, opts: ReacOptions):
         vn1, vn2 = bus.at[l.bus1_id, "vn"], bus.at[l.bus2_id, "vn"]
         zb = vn2 ** 2 / BASE_MVA
         rows.append((lid, l.bus1_id, l.bus2_id, l.r / zb, l.x / zb, l.g1 * zb, l.b1 * zb, l.g2 * zb,
-                     l.b2 * zb, vn2 / vn1))
-    t2 = n.get_2_windings_transformers()
+                     l.b2 * zb, vn2 / vn1, False, np.nan, np.nan, np.nan, np.nan))
+    t2 = n.get_2_windings_transformers(all_attributes=True)
+    rtc = n.get_ratio_tap_changers() if var_t else None
+    steps = n.get_ratio_tap_changer_steps() if var_t else None
     for tid, t in t2.iterrows():
         if t.bus1_id not in bus.index or t.bus2_id not in bus.index:
             continue
         vn1, vn2 = bus.at[t.bus1_id, "vn"], bus.at[t.bus2_id, "vn"]
         zb = vn2 ** 2 / BASE_MVA
-        rho = t.rated_u2 / t.rated_u1 * vn1 / vn2  # per-unit ratio at side 1
-        rows.append((tid, t.bus1_id, t.bus2_id, t.r / zb, t.x / zb, 0.0, 0.0, t.g * zb, t.b * zb, rho))
-    br = pd.DataFrame(rows, columns=["id", "f", "t", "r", "x", "g1", "b1", "g2", "b2", "rho"]).set_index("id")
+        rated = t.rated_u2 / t.rated_u1 * vn1 / vn2  # per-unit ratio without tap changer
+        rho = t.rho * vn1 / vn2  # per-unit ratio at side 1, including the current tap
+        if tid in var_t:
+            st = steps.loc[tid, "rho"]
+            tap0 = st.loc[int(rtc.at[tid, "tap"])]
+            row = (True, rated, float(st.min()), float(st.max()), float(tap0))
+        else:
+            row = (False, np.nan, np.nan, np.nan, np.nan)
+        rows.append((tid, t.bus1_id, t.bus2_id, t.r / zb, t.x / zb, 0.0, 0.0, t.g * zb, t.b * zb, rho, *row))
+    br = pd.DataFrame(rows, columns=["id", "f", "t", "r", "x", "g1", "b1", "g2", "b2", "rho",
+                                     "var", "rated", "tmin", "tmax", "t0"]).set_index("id")
 
-    # zero-impedance merge
+    # zero-impedance branches: merge (ratio 1) or ideal transformer
     uf = _UnionFind(bus.index)
-    small = (np.hypot(br.r, br.x) < opts.znull) & np.isclose(br.rho, 1.0)
+    tiny = np.hypot(br.r, br.x) < opts.znull
+    small = tiny & np.isclose(br.rho, 1.0) & ~br["var"]
+    br["ideal"] = tiny & ~small
     for f, t in zip(br.f[small], br.t[small]):
         uf.union(f, t)
     br = br[~small].copy()
@@ -143,9 +167,10 @@ def _network_data(n, opts: ReacOptions):
     return bus, br, nodes, rep
 
 
-def solve(n, opts: ReacOptions, variable_shunts: list[str] | None = None) -> ReacResult:
+def solve(n, opts: ReacOptions, variable_shunts: list[str] | None = None,
+          variable_transformers: list[str] | None = None) -> ReacResult:
     """Solve the reactive OPF on the working variant of ``n`` (not modified)."""
-    bus, br, nodes, rep = _network_data(n, opts)
+    bus, br, nodes, rep = _network_data(n, opts, variable_transformers or ())
     gens = n.get_generators(all_attributes=True)
     gens = gens[gens.connected & gens.bus_id.isin(bus.index)].copy()
     gens["node"] = gens.bus_id.map(rep)
@@ -223,16 +248,38 @@ def solve(n, opts: ReacOptions, variable_shunts: list[str] | None = None) -> Rea
     m.s1 = pyo.Var(m.SL, bounds=(0, None), initialize=0.0)
     m.s2 = pyo.Var(m.SL, bounds=(0, None), initialize=0.0)
 
+    # ---- transformer ratios ----------------------------------------------------------
+    T = list(br.index[br["var"]])
+    m.T = pyo.Set(initialize=T, ordered=True)
+    m.R = pyo.Var(m.T, bounds=lambda _, k: (br.at[k, "tmin"], br.at[k, "tmax"]),
+                  initialize=lambda _, k: br.at[k, "t0"])
+
+    def ratio(k):
+        return m.R[k] * br.at[k, "rated"] if k in m.T else br.at[k, "rho"]
+
+    # ---- ideal transformers (zero impedance, ratio != 1 or variable) -----------------
+    ID = list(br.index[br["ideal"]])
+    m.I = pyo.Set(initialize=ID, ordered=True)
+    m.Pi = pyo.Var(m.I, initialize=0.0)  # pu, from side 1 to side 2
+    m.Qi = pyo.Var(m.I, initialize=0.0)
+    m.cIV = pyo.Constraint(m.I, rule=lambda _, k: m.V[br.at[k, "t"]] == ratio(k) * m.V[br.at[k, "f"]])
+    m.cIA = pyo.Constraint(m.I, rule=lambda _, k: m.th[br.at[k, "t"]] == m.th[br.at[k, "f"]])
+
     # ---- branch flows (pu) --------------------------------------------------------
     pinj = {i: [] for i in node_ids}
     qinj = {i: [] for i in node_ids}
-    for _, b in br.iterrows():
+    for k in ID:
+        pinj[br.at[k, "f"]].append(m.Pi[k])
+        qinj[br.at[k, "f"]].append(m.Qi[k])
+        pinj[br.at[k, "t"]].append(-m.Pi[k])
+        qinj[br.at[k, "t"]].append(-m.Qi[k])
+    for k, b in br[~br["ideal"]].iterrows():
         f, t = b.f, b.t
         if f == t:
             continue
         y = 1.0 / complex(b.r, b.x)
         gs, bs = y.real, y.imag
-        rho = b.rho
+        rho = ratio(k)
         Vf, Vt, d = m.V[f], m.V[t], m.th[f] - m.th[t]
         cos, sin = pyo.cos(d), pyo.sin(d)
         pinj[f].append(Vf ** 2 * rho ** 2 * (gs + b.g1) - Vf * Vt * rho * (gs * cos + bs * sin))
@@ -270,6 +317,8 @@ def solve(n, opts: ReacOptions, variable_shunts: list[str] | None = None) -> Rea
         r = opts.ratio_voltage_target
         obj += opts.penalty_voltage_target_ratio * sum(
             (m.V[i] - ((1 - r) * nodes.at[i, "vmin"] + r * nodes.at[i, "vmax"])) ** 2 for i in node_ids)
+    if opts.penalty_transfo_ratio > 0 and T:
+        obj += opts.penalty_transfo_ratio * sum((m.R[k] - br.at[k, "t0"]) ** 2 for k in T)
     if opts.penalty_voltage_target_data > 0:
         obj += opts.penalty_voltage_target_data * sum((m.V[i] - nodes.at[i, "v0"]) ** 2 for i in node_ids)
     m.obj = pyo.Objective(expr=obj, sense=pyo.minimize)
@@ -296,6 +345,7 @@ def solve(n, opts: ReacOptions, variable_shunts: list[str] | None = None) -> Rea
         pd.Series({g: pyo.value(m.Q[g]) for g in G}),
         pd.Series({g: pyo.value(m.P[g]) for g in G}),
         pd.Series({s: pyo.value(m.Bsh[s]) * BASE_MVA / vn_of[shunts.at[s, "bus_id"]] ** 2 for s in var_ids}),
+        pd.Series({k: pyo.value(m.R[k]) for k in T}, dtype=float),
     )
 
 
@@ -309,6 +359,7 @@ def apply(n, r: ReacResult) -> None:
       instead of re-allocating losses with its distributed slack.
     * variable shunts: section_count = section whose susceptance is closest
       to the optimum (OpenReac / PowSyBl rounding)
+    * variable transformers: tap = position whose rho is closest to the optimum
     """
     gens = n.get_generators(all_attributes=True).loc[r.gen_q.index]
     vl = n.get_voltage_levels()
@@ -327,3 +378,10 @@ def apply(n, r: ReacResult) -> None:
             bs = np.r_[0.0, sec.loc[sid, "b"].to_numpy()]
             counts.append(int(np.argmin(np.abs(bs - b))))
         n.update_shunt_compensators(id=list(r.shunt_b.index), section_count=counts)
+    if r.tap_rho is not None and len(r.tap_rho):
+        steps = n.get_ratio_tap_changer_steps()
+        taps = []
+        for tid, rho in r.tap_rho.items():
+            st = steps.loc[tid, "rho"]  # indexed by tap position
+            taps.append(int(st.index[np.argmin(np.abs(st.to_numpy() - rho))]))
+        n.update_ratio_tap_changers(id=list(r.tap_rho.index), tap=taps)
