@@ -51,6 +51,13 @@ class ORConfig:
     switch_penalty: float = 0.05
     step_scale_mvar: float = 50.0
 
+    # --- solver backend ----------------------------------------------------------
+    # "pyomo": open-source port of the OpenReac ACOPF (Pyomo + Ipopt), no AMPL
+    # "ampl":  original OpenReac through pypowsybl (AMPL + Knitro/Ipopt)
+    backend: str = "pyomo"
+    ipopt_executable: str | None = None  # default: $IPOPT_EXECUTABLE or ipopt on PATH
+    ipopt_options: dict = field(default_factory=dict)  # merged into ReacOptions.ipopt_options
+
     # --- execution --------------------------------------------------------------
     # "openreac": optimise with OpenReac (needs AMPL + solver)
     # "baseline": no optimisation; case voltage targets, switched shunts off
@@ -76,6 +83,8 @@ class ORConfig:
             kw["voltage_bands"] = {
                 int(k): v if isinstance(v, Band) else Band(**v) for k, v in kw["voltage_bands"].items()
             }
+        if kw.get("backend", "pyomo") not in ("pyomo", "ampl"):
+            raise ValueError("backend must be 'pyomo' or 'ampl'")
         if kw.get("mode", "openreac") not in ("openreac", "baseline"):
             raise ValueError("mode must be 'openreac' or 'baseline'")
         return cls(**kw)

@@ -16,6 +16,12 @@ ROOT = Path(os.environ.get("KPG193_ROOT", Path(__file__).parents[1] / "data/kpg-
 HAS_DATA = (ROOT / "kpg193_v2_0_0_2025").is_dir()
 ITOOLS = Path.home() / ".itools/config.yml"
 HAS_AMPL = ITOOLS.exists() and "ampl:" in ITOOLS.read_text()
+try:
+    from ems.openreac.pyomo_reac import find_ipopt
+
+    IPOPT = find_ipopt()
+except (ImportError, FileNotFoundError):
+    IPOPT = None
 
 
 def test_dispatch_equal_lambda():
@@ -73,9 +79,43 @@ def test_baseline_hour(model):
     assert 0.9 < lf["vm"].min() and lf["vm"].max() < 1.1
 
 
-@pytest.mark.skipif(not HAS_AMPL, reason="AMPL not configured for OpenReac")
-def test_openreac_hour(model):
+@pytest.mark.skipif(IPOPT is None, reason="Ipopt executable not found")
+def test_pyomo_reac_matches_load_flow(model):
+    """The Pyomo port's optimal voltages must satisfy the AC load flow."""
+    from ems.openreac import pyomo_reac
+
+    ds, n = model.ds, model.n
+    model.set_hour(ds.day(100), 13, [0] * len(model.switched))
+    model._set_limits(model.band_vmin, model.band_vmax)
+    pp.loadflow.run_ac(n, model.lf_params)
+    # shunts fixed: with variable shunts the applied (rounded) sections differ
+    r = pyomo_reac.solve(n, pyomo_reac.ReacOptions(ipopt_executable=IPOPT), None)
+    assert r.ok, r.status
+    assert r.slack_pos_mvar < 1 and r.slack_neg_mvar < 1
+    assert (r.vm >= 0.9999).all() and (r.vm <= 1.0401).all()  # 1.00-1.04 band (incl. aux buses)
+    pyomo_reac.apply(n, r)
+    params = pp.loadflow.Parameters(distributed_slack=False, use_reactive_limits=False)
+    assert pp.loadflow.run_ac(n, params)[0].status.name == "CONVERGED"
+    b = n.get_buses()
+    vm_lf = b.v_mag / n.get_voltage_levels().loc[b.voltage_level_id, "nominal_v"].to_numpy()
+    assert (vm_lf - r.vm[vm_lf.index]).abs().max() < 2e-4
+
+
+@pytest.mark.skipif(IPOPT is None, reason="Ipopt executable not found")
+def test_reactive_opf_hour_pyomo(model):
     model.cfg.mode = "openreac"
+    model.cfg.backend = "pyomo"
+    model.cfg.ipopt_executable = IPOPT
+    model.set_hour(model.ds.day(1), 1, None)
+    ok, relax, ind = model.openreac(variable_shunts=True)
+    assert ok, ind
+    assert model.loadflow()["status"] == "CONVERGED"
+
+
+@pytest.mark.skipif(not HAS_AMPL, reason="AMPL not configured for OpenReac")
+def test_openreac_hour_ampl(model):
+    model.cfg.mode = "openreac"
+    model.cfg.backend = "ampl"
     model.set_hour(model.ds.day(1), 1, None)
     ok, relax, _ = model.openreac(variable_shunts=True)
     assert ok, relax

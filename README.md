@@ -42,11 +42,12 @@ pytest
 
 ## OpenReac 기반 전압제어
 
-[PowSyBl OpenReac](https://github.com/powsybl/powsybl-optimizer)으로 같은 문제를 푸는 구현
-(`ems.openreac`). AMPL과 비선형 솔버(Knitro 또는 Ipopt)가 필요하다. 설치·설정·모델 변환은
-[docs/openreac_voltage_control.md](docs/openreac_voltage_control.md) 참고.
+[PowSyBl OpenReac](https://github.com/powsybl/powsybl-optimizer)의 무효전력 OPF로 같은 문제를 푸는 구현
+(`ems.openreac`). OpenReac의 AMPL 모델을 **Pyomo + Ipopt**로 이식해 상용 소프트웨어 없이 동작한다.
+설치·수식·모델 변환은 [docs/openreac_voltage_control.md](docs/openreac_voltage_control.md) 참고.
 
 ```bash
 pip install -e ".[openreac]"
+tools/install_ipopt.sh && export IPOPT_EXECUTABLE=~/.local/ems-solvers/ipopt-env/bin/ipopt
 python -m ems.openreac --config configs/openreac_2025.toml
 ```

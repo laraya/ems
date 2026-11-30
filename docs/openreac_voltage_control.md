@@ -1,7 +1,11 @@
 # OpenReac 기반 전압제어 — KPG 193 2025
 
-[PowSyBl OpenReac](https://github.com/powsybl/powsybl-optimizer)(무효전력 OPF)으로 KPG 193 2025년
-8,760시간의 **발전기 전압 설정값**과 **개폐형 조상설비 투입 단계**를 계산한다.
+[PowSyBl OpenReac](https://github.com/powsybl/powsybl-optimizer)(무효전력 OPF)의 수식으로 KPG 193
+2025년 8,760시간의 **발전기 전압 설정값**과 **개폐형 조상설비 투입 단계**를 계산한다.
+
+OpenReac 원본은 상용 AMPL(+Knitro)이 필요하므로, 그 ACOPF(`acopf.mod`)를 **Pyomo + Ipopt**로 이식한
+`ems.openreac.pyomo_reac`를 기본 백엔드로 쓴다(`backend = "pyomo"`). AMPL이 있으면 원본
+OpenReac(`backend = "ampl"`)도 같은 파이프라인에서 돌릴 수 있다.
 `ems.vsc`(PYPOWER 2단계 OPF)와 같은 데이터·가정을 쓰므로 두 결과를 직접 비교할 수 있다.
 
 ## 1. 구성
@@ -11,9 +15,9 @@ KPG 193 (.m, CSV) ──► ems.vsc.dataset ──► ems.openreac.iidm  (IIDM �
                                               │
      시간별: 부하·UC·경제급전·수력/양수 갱신 (variant)
                                               ▼
-  Pass 1  OpenReac  — 개폐형 조상설비 13개소를 variable shunt로 최적화
-  Phase B DP        — 일일 개폐 횟수 제한(기본 4회)으로 단계 확정, 전일 상태 승계
-  Pass 2  OpenReac  — 조상설비 고정, 발전기 전압 설정값 산출
+  Pass 1  Reactive OPF — 개폐형 조상설비 13개소를 variable shunt로 최적화
+  Phase B DP           — 일일 개폐 횟수 제한(기본 4회)으로 단계 확정, 전일 상태 승계
+  Pass 2  Reactive OPF — 조상설비 고정, 발전기 전압 설정값 산출
   검증     OpenLoadFlow — 무효전력 한계 적용 AC 조류계산
 ```
 
@@ -40,33 +44,59 @@ PowSyBl은 공칭전압이 다른 레벨을 잇는 선로를 풀지 못하고, �
 보조 모선 방식을 썼다. 2025-01-01 1시 케이스 운전점으로 OpenLoadFlow를 돌리면 MATPOWER 해와의
 모선 전압 차가 최대 6×10⁻⁵ pu다(테스트 `test_network_reproduces_case_operating_point`).
 
-## 3. OpenReac 설정
+## 3. OpenReac ACOPF의 Pyomo 이식 (`pyomo_reac.py`)
+
+OpenReac `acopf.mod`의 수식을 그대로 옮겼다(기호는 OpenReac 문서와 같음).
+
+$$
+\begin{aligned}
+\min\ & \sum_{i\in S} 100\,(w_\sigma^+\sigma_i^+ + w_\sigma^-\sigma_i^-)
+ + w_P\sum_g\Big[\alpha P_g + (1-\alpha)\Big(\tfrac{P_g-P_g^t}{\max(1,|P_g^t|)}\Big)^2\Big]
+ + w_Q\sum_g\Big(\tfrac{Q_g}{\max(1,|Q_g^{min}|,|Q_g^{max}|)}\Big)^2 \\
+ & + w_V^\rho\sum_i\big(V_i-((1-\rho)V_i^{min}+\rho V_i^{max})\big)^2 + w_V^0\sum_i(V_i-V_i^0)^2
+\end{aligned}
+$$
+
+- 제약: 모선별 AC 유효·무효전력 수지(π 모델, 송전단 이상변압기), $V^{min}\le V\le V^{max}$,
+  $Q^{min}\le Q_g\le Q^{max}$, 가변 조상설비 서셉턴스 ∈ [최소 단계, 최대 단계], 기준모선 위상 0
+- 유효전력: OpenReac과 같이 $P_g=\alpha(P^t+a(P^{max}-P^t))+(1-\alpha)P^b_g$, $P^t\le P_{null}$이거나
+  $P^t\ge P^{max}-P_{null}$이면 고정
+- 무효전력 슬랙 $\sigma^\pm$: 전압조정 발전기가 없는 모선(`NO_GENERATION`)
+- 임피던스가 `znull`(1e-4 pu) 미만이고 탭비 1인 지로(보조 변압기)는 모선 병합
+- 초기값: OpenLoadFlow 해(원본은 DC 조류계산)
+- 결과 적용: 발전기 `target_v`·`target_q`·`target_p`, 조상설비는 연속해에 가장 가까운 단계
+  (원본은 `target_p`를 바꾸지 않지만, 검증 조류계산이 최적해를 재현하도록 넣는다)
+- 이식하지 않은 요소(KPG 193에 없음): 변압기 탭 변수, SVC, VSC/LCC 변환소, 배터리, 한쪽 개방 지로
+
+검증: 조상설비를 고정해 푼 최적 전압을 그대로 설정값으로 넣고 OpenLoadFlow를 돌리면 모선 전압 차가
+최대 5×10⁻⁵ pu다(`test_pyomo_reac_matches_load_flow`).
+
+### 설정
 
 | 항목 | 값 | 이유 |
 |---|---|---|
 | 전압 한계 | 운영대역 1.00–1.04 pu(설정) → 실패 시 케이스 한계로 재시도 | `ems.vsc`와 동일 |
-| `active_power_variation_rate` (α) | **0** | 기본값 1은 발전 합 최소화로 비용과 무관하게 유효전력을 재배분함. 0이면 경제급전 출력 유지 |
+| `active_power_variation_rate` (α) | **0** | OpenReac 기본값 1은 발전 합 최소화로 비용과 무관하게 유효전력을 재배분함. 0이면 경제급전 출력 유지 |
 | `penalty_units_reactive` | 0.1 (기본) | 발전기 무효전력 사용 최소화 → 무효전력 예비력 확보 |
 | `reactive_slack_buses_mode` | `NO_GENERATION` | 발전기 없는 모선에만 무효전력 슬랙 |
-| `low_impedance_threshold` | 1e-6 pu | 보조 변압기(1e-5 pu)를 일반 지로로 유지 |
+| `ipopt_options` | tol 1e-6, MUMPS, 120초 제한 | `[ipopt_options]`로 변경 |
 
 유효전력 목표값은 기동 발전기의 2차 비용함수로 계산한 경제급전(등증분비용, 계통 미고려)이며, 손실 여유
-1.2%를 더한다. 조류계산에서 남는 불평형은 분산 슬랙(Pmax 비례)이 흡수한다.
+1.2%를 더한다.
 
-## 4. AMPL / 솔버 준비
-
-OpenReac은 **AMPL**(상용, 학술 무료·Community Edition 제공)과 비선형 솔버가 필요하다. 스크립트는
-`option solver knitroampl;`로 **Knitro**(상용)에 고정되어 있다.
+## 4. 설치
 
 ```bash
-pip install -e ".[openreac,test]"
-tools/setup_openreac.sh /opt/ampl knitro   # Knitro 라이선스가 있는 경우
-tools/setup_openreac.sh /opt/ampl ipopt    # Ipopt(오픈소스)를 knitroampl 이름으로 래핑
+pip install -e ".[openreac,test]"          # pypowsybl, pyomo
+tools/install_ipopt.sh                     # conda-forge Ipopt 3.14 (EPL-2.0) → IPOPT_EXECUTABLE 출력
+export IPOPT_EXECUTABLE=~/.local/ems-solvers/ipopt-env/bin/ipopt
 ```
 
-`ipopt` 모드는 `knitroampl`이라는 이름의 래퍼를 AMPL 폴더에 두어 Ipopt를 호출한다. OpenReac의 결과
-판정은 AMPL 공통 값(`solve_result_num`)을 쓰므로 동작하지만, Knitro 전용 옵션(`knitro_options`)은
-무시되고 수렴 특성이 다를 수 있다. Ipopt 옵션은 환경변수 `ipopt_options`로 줄 수 있다.
+모두 오픈소스다(Pyomo BSD, Ipopt EPL-2.0, MUMPS CeCILL-C, PowSyBl MPL-2.0). conda가 있으면
+`conda install -c conda-forge ipopt`로도 된다.
+
+원본 OpenReac(AMPL)을 쓰려면 `backend = "ampl"`로 두고 `tools/setup_openreac.sh <ampl_home> [knitro|ipopt]`로
+`~/.itools/config.yml`을 설정한다(AMPL 라이선스 필요).
 
 ## 5. 실행
 
@@ -75,14 +105,17 @@ python -m ems.openreac --config configs/openreac_2025.toml --out results/openrea
 python -m ems.openreac --mode baseline --out results/openreac_baseline_2025
 ```
 
-출력 형식은 `ems.vsc`와 같다(`generator_voltage_schedule.csv.gz`, `shunt_schedule.csv`,
+일 단위 시간: 4코어에서 하루(24시간 × 2패스)당 약 1분. 출력 형식은 `ems.vsc`와 같다(`generator_voltage_schedule.csv.gz`, `shunt_schedule.csv`,
 `bus_voltage.csv.gz`, `hourly_summary.csv`, `summary.json`). `hourly_summary.csv`의 `pass1`/`pass2`
-열에 각 시간의 OpenReac 결과(`band`, `case_limits`, `failed`)가 기록된다.
+열에 각 시간의 결과(`band`, `case_limits`, `failed`)가, `or_slack_pos_mvar`/`or_slack_neg_mvar`에
+무효전력 부족분이 기록된다.
 
 ## 6. 한계
 
-- OpenReac은 계통 제약을 고려한 경제급전을 하지 않는다. 유효전력은 계통을 무시한 경제급전에서 오므로,
-  선로 과부하를 막지 못한다(OpenReac은 선로 열용량 제약을 다루지 않음).
-- 조상설비는 OpenReac이 연속값으로 최적화한 뒤 PowSyBl이 가장 가까운 단계로 반올림하고, 다시 DP로
+- OpenReac 수식에는 선로 열용량 제약이 없고, 유효전력은 계통을 무시한 경제급전에서 온다. 선로 과부하를
+  막지 못한다.
+- Pyomo 이식본은 원본 OpenReac의 전처리(발전기 한계 보정, 연결성 분석 등) 일부를 생략했다. KPG 193은
+  데이터가 정합해 영향이 없지만, 다른 계통에 쓸 때는 확인이 필요하다.
+- 조상설비는 연속값으로 최적화한 뒤 가장 가까운 단계로 반올림하고, 다시 DP로
   일일 개폐 횟수를 맞춘다. 혼합정수 최적해는 아니다.
 - 데이터 측 한계(합성 무효부하, 변압기 탭 없음, 고정 HVDC)는 `docs/voltage_schedule_control.md`와 같다.

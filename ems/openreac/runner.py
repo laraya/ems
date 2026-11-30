@@ -4,11 +4,15 @@ Per hour the IIDM network is reset to its base variant and updated with the
 hourly net load, commitment, economic dispatch and hydro / pumped-storage
 output. Then
 
-Pass 1  OpenReac with the 13 switched shunts as variable (continuous
-        susceptance, rounded to the nearest section by PowSyBl)
+Pass 1  reactive OPF with the 13 switched shunts as variable (continuous
+        susceptance, rounded to the nearest section)
 Phase B daily discretisation of the shunt sections with a switching limit
         (dynamic programming, shared with ``ems.vsc``)
-Pass 2  OpenReac with the shunt sections fixed -> generator voltage targets
+Pass 2  reactive OPF with the shunt sections fixed -> generator voltage targets
+
+The reactive OPF is OpenReac's ACOPF: by default the open-source Pyomo/Ipopt
+port in ``pyomo_reac`` (``backend = "pyomo"``), or the original AMPL
+implementation through pypowsybl (``backend = "ampl"``).
 Verify  OpenLoadFlow AC load flow with reactive limits
 
 ``mode = "baseline"`` skips OpenReac: case voltage targets, switched shunts
@@ -103,32 +107,63 @@ class HourlyModel:
                                      low_voltage_limit=vmin * self.kv, high_voltage_limit=vmax * self.kv)
 
     def openreac(self, variable_shunts: bool) -> tuple[bool, str, dict]:
-        """Run OpenReac on the working variant and apply its results."""
-        import pypowsybl.voltage_initializer as vi
+        """Run the reactive OPF on the working variant and apply its results.
 
-        cfg = self.cfg
+        Tries the operating band first, then (optionally) the case limits.
+        """
         attempts = [("band", self.band_vmin, self.band_vmax)]
-        if cfg.fallback_to_case_limits:
+        if self.cfg.fallback_to_case_limits:
             attempts.append(("case_limits", self.case_vmin, self.case_vmax))
         indicators: dict = {}
         for name, vmin, vmax in attempts:
             self._set_limits(vmin, vmax)
-            p = vi.VoltageInitializerParameters()
-            if variable_shunts:
-                p.add_variable_shunt_compensators(self.switched)
-            p.set_active_power_variation_rate(cfg.active_power_variation_rate)
-            p.set_penalty_units_reactive(cfg.penalty_units_reactive)
-            p.set_low_impedance_threshold(1e-6)  # keep the 1e-5 pu auxiliary transformers
-            p.set_reactive_slack_buses_mode(getattr(vi.VoltageInitializerReactiveSlackBusesMode,
-                                                    cfg.reactive_slack_buses_mode))
-            p.set_log_level_ampl(getattr(vi.VoltageInitializerLogLevelAmpl, cfg.log_level_ampl))
-            p.set_log_level_solver(getattr(vi.VoltageInitializerLogLevelSolver, cfg.log_level_solver))
-            res = vi.run(self.n, p)
-            indicators = dict(res.indicators)
-            if res.status == vi.VoltageInitializerStatus.OK:
-                res.apply_all_modifications(self.n)
+            if self.cfg.backend == "pyomo":
+                ok, indicators = self._run_pyomo(variable_shunts)
+            else:
+                ok, indicators = self._run_ampl(variable_shunts)
+            if ok:
                 return True, name, indicators
         return False, "failed", indicators
+
+    def _run_pyomo(self, variable_shunts: bool) -> tuple[bool, dict]:
+        from . import pyomo_reac
+
+        cfg = self.cfg
+        # warm start from a load flow (OpenReac starts from a DC load flow)
+        self.pp.loadflow.run_ac(self.n, self.lf_params)
+        opts = pyomo_reac.ReacOptions(
+            coeff_alpha=cfg.active_power_variation_rate,
+            penalty_units_reactive=cfg.penalty_units_reactive,
+            reactive_slack_buses=cfg.reactive_slack_buses_mode,
+            ipopt_executable=cfg.ipopt_executable,
+        )
+        opts.ipopt_options.update(cfg.ipopt_options)
+        r = pyomo_reac.solve(self.n, opts, self.switched if variable_shunts else None)
+        ind = {"final_status": r.status, "objective_value": r.objective,
+               "slack_pos_mvar": r.slack_pos_mvar, "slack_neg_mvar": r.slack_neg_mvar}
+        if r.ok:
+            pyomo_reac.apply(self.n, r)
+        return r.ok, ind
+
+    def _run_ampl(self, variable_shunts: bool) -> tuple[bool, dict]:
+        import pypowsybl.voltage_initializer as vi
+
+        cfg = self.cfg
+        p = vi.VoltageInitializerParameters()
+        if variable_shunts:
+            p.add_variable_shunt_compensators(self.switched)
+        p.set_active_power_variation_rate(cfg.active_power_variation_rate)
+        p.set_penalty_units_reactive(cfg.penalty_units_reactive)
+        p.set_low_impedance_threshold(1e-6)  # keep the 1e-5 pu auxiliary transformers
+        p.set_reactive_slack_buses_mode(getattr(vi.VoltageInitializerReactiveSlackBusesMode,
+                                                cfg.reactive_slack_buses_mode))
+        p.set_log_level_ampl(getattr(vi.VoltageInitializerLogLevelAmpl, cfg.log_level_ampl))
+        p.set_log_level_solver(getattr(vi.VoltageInitializerLogLevelSolver, cfg.log_level_solver))
+        res = vi.run(self.n, p)
+        ok = res.status == vi.VoltageInitializerStatus.OK
+        if ok:
+            res.apply_all_modifications(self.n)
+        return ok, dict(res.indicators)
 
     def switched_sections(self) -> np.ndarray:
         sh = self.n.get_shunt_compensators()
@@ -210,7 +245,8 @@ def _pass2_day(day: int, sections: np.ndarray, p1_dir: Path, out: Path) -> tuple
             "n_units_q_limited": int(lf["q_limited"].sum()),
             "n_units_online": int(len(g)),
             "seconds": time.perf_counter() - t0,
-            **{f"or_{k}": v for k, v in ind.items() if k in ("final_status", "nb_iter_total", "objective_value")},
+            **{f"or_{k}": v for k, v in ind.items() if k in ("final_status", "objective_value",
+                                                              "slack_pos_mvar", "slack_neg_mvar")},
         })
     gen_df = pd.DataFrame(gen_rows, columns=["timestamp", "day", "hour", "unit_id", "bus_id",
                                              "p_mw", "q_mvar", "v_set_pu", "q_limited"])

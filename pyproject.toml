@@ -16,7 +16,7 @@ dependencies = [
 
 [project.optional-dependencies]
 test = ["pytest>=7"]
-openreac = ["pypowsybl>=1.17"]
+openreac = ["pypowsybl>=1.17", "pyomo>=6.7"]
 
 [project.scripts]
 ems-vsc = "ems.vsc.cli:main"
