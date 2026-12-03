@@ -22,6 +22,7 @@ max_reactive_slack_mvar = 1.0
 
 # on-load tap changers on the 130 voltage-class transformers (assumed data)
 tap_control = true
+aux_transformer_placement = "to_bus"   # layout of the archived results (130 transformers)
 tap_transformer_xk = 0.15        # leakage reactance, pu on own rating
 tap_rho_min = 0.90
 tap_rho_max = 1.10
