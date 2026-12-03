@@ -1,0 +1,23 @@
+# 연간 계산 결과 보관본 (2025년, 8,760시간)
+
+`results/`는 git에서 제외되므로 최종 결과만 여기에 보관한다. 일별 중간 파일(`parts/`)은 제외했다.
+
+| 폴더 | 내용 | 생성 코드 / 설정 |
+|---|---|---|
+| `openreac_tap_2025/` | OpenReac(Pyomo/Ipopt) + OLTC 130대, 1차 OPF → DP 이산화 → 2차 OPF | 커밋 `f2a64a9`, `configs/openreac_2025.toml` |
+| `openreac_baseline_2025/` | 조작 없음 기준(경제급전, 조상설비 개방, 케이스 전압 설정값) | 커밋 `2868af5`, `mode = "baseline"` |
+
+| 파일 | 내용 |
+|---|---|
+| `summary.json` | 연간 요약 |
+| `hourly_summary.csv` | 시간별 요약(OPF 상태, 손실, 대역 위반 모선 수 등) |
+| `shunt_schedule.csv` | 개폐형 조상설비 시간별 단계 |
+| `tap_schedule.csv.gz` | 변압기 시간별 탭 위치 (탭 제어 결과만) |
+| `generator_voltage_schedule.csv.gz` | 발전기 시간별 전압 설정값 |
+| `bus_voltage.csv.gz` | OpenLoadFlow 모선 전압 (시간 × 모선) |
+
+강화학습(`claude/rl-voltage-control`)의 모방학습과 `--schedule` 비교는 `openreac_tap_2025/`를 읽는다:
+`ln -s ../results_archive/openreac_tap_2025 results/openreac_tap_2025`
+
+다시 만들기: `python -m ems.openreac --config configs/openreac_2025.toml --workers 4 --out results/openreac_tap_2025`
+(4코어 약 4–5시간, `IPOPT_EXECUTABLE` 필요)

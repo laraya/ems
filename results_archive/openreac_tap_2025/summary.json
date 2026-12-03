@@ -1,0 +1,57 @@
+{
+  "year": 2025,
+  "mode": "openreac",
+  "hours": 8760,
+  "pass1": {
+    "band": 8713,
+    "case_limits": 24,
+    "failed": 23
+  },
+  "pass2": {
+    "band": 8137,
+    "case_limits": 600,
+    "failed": 23
+  },
+  "loadflow": {
+    "CONVERGED": 8751,
+    "FAILED": 9
+  },
+  "dispatch": {
+    "ok": 8735,
+    "min_gen_excess": 25
+  },
+  "vmin_pu": 0.9015646142574361,
+  "vmax_pu": 1.0877887472350913,
+  "hours_with_bus_outside_band": 616,
+  "hours_with_bus_outside_limits": 0,
+  "annual_losses_gwh": 6405.388299089339,
+  "hours_with_q_limited_units": 154,
+  "shunt_switches_per_year": {
+    "75": 40,
+    "77": 69,
+    "81": 135,
+    "93": 957,
+    "95": 496,
+    "136": 156,
+    "146": 1167,
+    "150": 328,
+    "153": 1246,
+    "158": 1322,
+    "165": 719,
+    "166": 689,
+    "172": 799
+  },
+  "hours_with_aux_bus_outside_band": 622,
+  "tap_transformers": 130,
+  "tap_operations_per_year_total": 64321,
+  "tap_operations_per_transformer_year": {
+    "mean": 494.7769230769231,
+    "max": 2602
+  },
+  "tap_share_of_hours_off_neutral": 0.1514936775553214,
+  "tap_rho_range": [
+    0.925,
+    1.0750000000000002
+  ],
+  "runtime_seconds": 6135.4
+}
