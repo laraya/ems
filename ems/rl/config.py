@@ -53,6 +53,9 @@ class RLConfig:
     reward_scale: float = 100.0
     band_vmin: float = 1.00
     band_vmax: float = 1.04
+    # a bus counts as outside the band only beyond this margin (pu); the same
+    # tolerance as the ems.openreac hourly summaries, so counts are comparable
+    viol_count_tol: float = 1e-4
 
     # --- data split -------------------------------------------------------------
     # every ``test_every``-th day (starting at ``test_offset``) is held out

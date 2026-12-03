@@ -73,3 +73,20 @@ def test_expert_rollout_respects_masks():
     m = d["masks"].reshape(n, -1, 3)
     assert m[np.arange(n)[:, None], np.arange(m.shape[1]), d["actions"]].all()
     assert (d["returns"] < 0).all()  # discounted sums of negative rewards
+
+
+@pytest.mark.skipif(not (SCHEDULE / "bus_voltage.csv.gz").exists(), reason="OPF results not available")
+def test_summarise_schedule_matches_hourly_summary():
+    import pandas as pd
+
+    from ems.rl.train import summarise_schedule
+
+    cfg = RLConfig(data_root=ROOT)
+    days = [1, 8, 15]
+    s = summarise_schedule(SCHEDULE, days, cfg, cfg.taps).iloc[0]
+    h = pd.read_csv(SCHEDULE / "hourly_summary.csv")
+    h = h[h.day.isin(days)]
+    # same 1e-4 pu tolerance as the ems.openreac hourly summary
+    assert s.mean_n_viol_main == pytest.approx(h.n_bus_outside_band.mean())
+    assert s.mean_loss_mw == pytest.approx(h.losses_mw.mean())
+    assert 0 <= s.tap_ops_per_day_controlled <= s.tap_ops_per_day

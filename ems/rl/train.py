@@ -94,9 +94,58 @@ def summarise(df: pd.DataFrame) -> pd.DataFrame:
         "tap_ops_per_day": g["ops_tap"].sum() / days,
         "hours_with_violation_pct": g["n_viol"].apply(lambda s: float((s > 0).mean() * 100)),
         "mean_violation_pct_sum": g["viol_pct"].mean(),
+        # main (KPG) buses only, comparable with summarise_schedule
+        "hours_with_violation_main_pct": g["n_viol_main"].apply(lambda s: float((s > 0).mean() * 100)),
+        "mean_n_viol_main": g["n_viol_main"].mean(),
+        "mean_violation_main_pct_sum": g["viol_pct_main"].mean(),
         "vmin": g["vmin"].min(), "vmax": g["vmax"].max(),
         "q_limited_unit_hours": g["n_qlim"].sum(),
         "nonconverged_hours": g["status"].apply(lambda s: int((s != "CONVERGED").sum())),
         "mean_cost_mw_eq": g["cost_mw"].mean(),
         "episode_reward": g["reward"].sum() / days,
     })
+
+
+def summarise_schedule(result_dir: str | Path, days: list[int], cfg: RLConfig,
+                       controlled_taps: list[str] | None = None) -> pd.DataFrame:
+    """Metrics of an original ``ems.openreac`` solution (all its devices, per-unit
+    generator set-points, OpenLoadFlow check) on ``days``, in the columns of
+    :func:`summarise` that do not depend on the environment.
+
+    Operations are counted as in the environment: one step of a device = one
+    operation (a tap moving 3 positions in one hour counts 3).
+    """
+    d = Path(result_dir)
+    h = pd.read_csv(d / "hourly_summary.csv")
+    h = h[h.day.isin(days)]
+    v = pd.read_csv(d / "bus_voltage.csv.gz", index_col=0)
+    v.index = pd.to_datetime(v.index)
+    v = v[v.index.dayofyear.isin(days)].to_numpy()
+    tol = cfg.viol_count_tol
+    viol = np.maximum(0, v - cfg.band_vmax) + np.maximum(0, cfg.band_vmin - v)
+    over = viol > tol
+
+    def step_ops(df: pd.DataFrame, dev: str, pos: str) -> pd.Series:
+        df = df.sort_values([dev, "day", "hour"])
+        moves = df.groupby(dev)[pos].diff().abs().fillna(0)  # across midnight too
+        return moves.groupby(df.day).sum()
+
+    sh = pd.read_csv(d / "shunt_schedule.csv")
+    tp = pd.read_csv(d / "tap_schedule.csv.gz")
+    n = len(days)
+    row = {
+        "days": n,
+        "mean_loss_mw": h.losses_mw.mean(),
+        "shunt_ops_per_day": step_ops(sh, "bus_id", "step").reindex(days, fill_value=0).sum() / n,
+        "tap_ops_per_day": step_ops(tp, "transformer_id", "tap").reindex(days, fill_value=0).sum() / n,
+        "hours_with_violation_main_pct": float(np.nanmean(np.where(np.isnan(v).all(1), np.nan, over.any(1))) * 100),
+        "mean_n_viol_main": float(over.sum(1).mean()),
+        "mean_violation_main_pct_sum": float(np.nansum(viol, 1).mean() * 100),
+        "vmin": float(np.nanmin(v)), "vmax": float(np.nanmax(v)),
+        "q_limited_unit_hours": int(h.n_units_q_limited.sum()),
+        "nonconverged_hours": int((h.loadflow != "CONVERGED").sum()),
+    }
+    if controlled_taps:
+        row["tap_ops_per_day_controlled"] = (step_ops(tp[tp.transformer_id.isin(controlled_taps)], "transformer_id",
+                                                      "tap").reindex(days, fill_value=0).sum() / n)
+    return pd.DataFrame([row], index=pd.Index(["opf_original"], name="policy"))

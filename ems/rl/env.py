@@ -188,8 +188,11 @@ class KPGVoltageEnv(gym.Env):
         loss = float(lf["losses_mw"])
         cost = (loss + cfg.c_shunt_op * ops_sh + cfg.c_tap_op * ops_tap + cfg.c_gen_v_op * ops_gv
                 + cfg.c_voltage * viol_pct + cfg.c_qlimit * n_q)
+        nb = self.ds.n_bus  # main (KPG) buses first, auxiliary transformer buses after
+        over = viol > cfg.viol_count_tol
         info.update(loss_mw=loss, viol_pct=viol_pct, n_qlim=n_q, vmin=float(v.min()), vmax=float(v.max()),
-                    n_viol=int((viol > 1e-6).sum()), cost_mw=cost)
+                    n_viol=int(over.sum()), n_viol_main=int(over[:nb].sum()),
+                    viol_pct_main=float(viol[:nb].sum() * 100), cost_mw=cost)
         self.v_prev = lf["vm"]
         self.h += 1
         terminated = self.h > HOURS

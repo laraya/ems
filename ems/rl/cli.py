@@ -26,6 +26,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--schedule", type=Path, help="ems.openreac result folder to replay (OPF+DP)")
     ap.add_argument("--days", choices=["test", "train", "all"], default="test")
     ap.add_argument("--max-days", type=int, default=None, help="evaluate on the first N days only")
+    ap.add_argument("--skip-baselines", action="store_true", help="do not evaluate no_op and rule")
     ap.add_argument("--timesteps", type=int)
     ap.add_argument("--resume")
     a = ap.parse_args(argv)
@@ -53,7 +54,7 @@ def main(argv: list[str] | None = None) -> None:
     train_days, test_days = cfg.split_days(env.ds.n_days)
     days = {"test": test_days, "train": train_days, "all": train_days + test_days}[a.days]
     days = sorted(days)[: a.max_days] if a.max_days else sorted(days)
-    policies = [NoOpPolicy(), RulePolicy()]
+    policies = [] if a.skip_baselines else [NoOpPolicy(), RulePolicy()]
     if a.schedule:
         policies.append(SchedulePolicy(a.schedule))
     for k, m in enumerate(a.model):
@@ -66,6 +67,10 @@ def main(argv: list[str] | None = None) -> None:
     a.out.mkdir(parents=True, exist_ok=True)
     df.to_csv(a.out / f"evaluation_{a.days}.csv.gz", index=False)
     s = summarise(df)
+    if a.schedule:
+        from .train import summarise_schedule
+
+        s = pd.concat([s, summarise_schedule(a.schedule, days, cfg, cfg.taps)])
     s.to_csv(a.out / f"evaluation_{a.days}_summary.csv")
     with pd.option_context("display.width", 200, "display.max_columns", 20):
         print(s.round(3))
