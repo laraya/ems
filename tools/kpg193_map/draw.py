@@ -68,8 +68,9 @@ for bus, parts in lab.items():
         continue
     if CROP is None and bus in MANUAL:
         dx, dy, ha, va = MANUAL[bus]
-        fixed.append(ax.text(px + dx, py + dy, f"{b.name_Korean[bus]} {' · '.join(parts)}", fontsize=8.6,
-                             color=INK, zorder=8, path_effects=halo, ha=ha, va=va))
+        sep = "\n" if ha == "center" else " "  # centred labels at the coast: name on its own line
+        fixed.append(ax.text(px + dx, py + dy, f"{b.name_Korean[bus]}{sep}{' · '.join(parts)}", fontsize=8.6,
+                             color=INK, zorder=8, path_effects=halo, ha=ha, va=va, multialignment="center"))
         continue
     right = px > x0 + 0.72 * (x1 - x0)  # anchor labels near the east coast on their right end
     texts.append(ax.text(px + (-28 if right else 28), py, f"{b.name_Korean[bus]} {' · '.join(parts)}",
