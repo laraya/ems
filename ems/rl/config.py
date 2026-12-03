@@ -7,9 +7,17 @@ from dataclasses import dataclass, field, fields
 from pathlib import Path
 
 # The 20 transformers whose OLTC moved most in the OpenReac/Pyomo OPF with tap
-# control (pass 1, January 2025, mean |tap - neutral|). The other 110 stay at
-# the neutral tap.
+# control (pass 1, January 2025, mean |tap - neutral|); the others stay at the
+# neutral tap. One list per transformer placement (ems.openreac
+# aux_transformer_placement).
+# "line_voltage" (95 transformers), from the run with the 0.95-1.05 pu band:
 DEFAULT_TAPS = [
+    "TX53x345", "TX95x154", "TX82x345", "TX63x345", "TX62x345", "TX28x345", "TX159x154",
+    "TX81x154", "TX82x154", "TX55x154", "TX50x345", "TX151x154", "TX73x154", "TX168x345",
+    "TX68x154", "TX149x154", "TX175x345", "TX166x154", "TX80x154", "TX167x154",
+]  # the only 20 of 95 that left the neutral tap in January
+# "to_bus" (130 transformers; RL v1/v2), from the run with the 1.00-1.04 pu band:
+DEFAULT_TAPS_TO_BUS = [
     "TX50x345", "TX57x765", "TX68x154", "TX51x765", "TX81x154", "TX28x345", "TX2x154",
     "TX16x154", "TX3x154", "TX48x345", "TX55x765", "TX51x154", "TX82x345", "TX63x345",
     "TX22x154", "TX58x765", "TX20x345", "TX64x765", "TX146x345", "TX62x154",
@@ -21,8 +29,12 @@ class RLConfig:
     data_root: Path = Path("data/kpg-193")
     year: int = 2025
 
+    # --- network ------------------------------------------------------------------
+    # voltage-class transformer layout of the ems.openreac network
+    aux_transformer_placement: str = "line_voltage"
+
     # --- controlled devices ----------------------------------------------------
-    taps: list[str] = field(default_factory=lambda: list(DEFAULT_TAPS))
+    taps: list[str] | None = None  # None: DEFAULT_TAPS of the placement
     control_shunts: bool = True  # the 13 switched shunts
     max_shunt_ops_per_day: int = 4  # per device, as in the OPF+DP schedule
     max_tap_ops_per_day: int = 10  # per transformer (one step = one operation)
@@ -99,6 +111,10 @@ class RLConfig:
         if "data_root" in kw:
             kw["data_root"] = Path(kw["data_root"])
         return cls(**kw)
+
+    def __post_init__(self) -> None:
+        if self.taps is None:
+            self.taps = list(DEFAULT_TAPS_TO_BUS if self.aux_transformer_placement == "to_bus" else DEFAULT_TAPS)
 
     def split_days(self, n_days: int) -> tuple[list[int], list[int]]:
         test = [d for d in range(1, n_days + 1) if (d - 1 - self.test_offset) % self.test_every == 0]

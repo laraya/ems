@@ -42,7 +42,8 @@ class KPGVoltageEnv(gym.Env):
         super().__init__()
         self.cfg = cfg
         if model is None:
-            orc = ORConfig(data_root=cfg.data_root, year=cfg.year, mode="baseline", tap_control=True)
+            orc = ORConfig(data_root=cfg.data_root, year=cfg.year, mode="baseline", tap_control=True,
+                           aux_transformer_placement=cfg.aux_transformer_placement)
             model = HourlyModel(KPGDataset(orc.year_root, orc.year), orc)
         self.m = m = model
         self.ds = m.ds

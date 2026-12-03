@@ -2,6 +2,7 @@
 # fewer daily tap operations, 3x operation costs) with the operating band 0.95-1.05 pu
 data_root = "data/kpg-193"
 year = 2025
+aux_transformer_placement = "line_voltage"   # 95 transformers (see ems.openreac)
 
 # devices: 13 switched shunts + 20 OLTC + 14 area generator set-points
 control_shunts = true

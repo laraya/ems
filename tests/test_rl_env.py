@@ -66,7 +66,7 @@ SCHEDULE = Path(__file__).parents[1] / "results/openreac_tap_2025"
 def test_expert_rollout_respects_masks():
     from ems.rl.imitation import _rollout
 
-    cfg = RLConfig(data_root=ROOT, max_tap_ops_per_day=6)
+    cfg = RLConfig(data_root=ROOT, max_tap_ops_per_day=6, aux_transformer_placement="to_bus")  # schedule layout
     d = _rollout((cfg, str(SCHEDULE), [2]))
     n = len(d["actions"])
     assert n == 24 and d["obs"].shape[0] == n and d["returns"].shape == (n,)
@@ -81,7 +81,7 @@ def test_summarise_schedule_matches_hourly_summary():
 
     from ems.rl.train import summarise_schedule
 
-    cfg = RLConfig(data_root=ROOT)
+    cfg = RLConfig(data_root=ROOT, aux_transformer_placement="to_bus")  # layout of SCHEDULE
     days = [1, 8, 15]
     s = summarise_schedule(SCHEDULE, days, cfg, cfg.taps).iloc[0]
     h = pd.read_csv(SCHEDULE / "hourly_summary.csv")

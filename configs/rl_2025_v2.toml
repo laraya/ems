@@ -2,6 +2,8 @@
 # with fewer daily tap operations and 3x operation costs
 data_root = "data/kpg-193"
 year = 2025
+# transformer layout of the OpenReac results this config was run with
+aux_transformer_placement = "to_bus"
 
 # devices: 13 switched shunts + 20 OLTC + 14 area generator set-points
 control_shunts = true
