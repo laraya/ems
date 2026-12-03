@@ -1,0 +1,50 @@
+# RL voltage control v3: as v2 (behavior cloning on the OPF+DP schedule, then PPO fine-tuning,
+# fewer daily tap operations, 3x operation costs) with the operating band 0.95-1.05 pu
+data_root = "data/kpg-193"
+year = 2025
+
+# devices: 13 switched shunts + 20 OLTC + 14 area generator set-points
+control_shunts = true
+max_shunt_ops_per_day = 4
+max_tap_ops_per_day = 6
+gen_vset_control = true
+gen_v_min = 0.98
+gen_v_max = 1.06
+gen_v_step = 0.005
+gen_v_init = 1.03
+max_gen_v_ops_per_day = 24
+
+# reward: MW-equivalent costs
+c_shunt_op = 15.0
+c_tap_op = 6.0
+c_gen_v_op = 0.5
+c_voltage = 20.0
+c_qlimit = 5.0
+nonconvergence_penalty = 50.0
+reward_scale = 100.0
+band_vmin = 0.95
+band_vmax = 1.05
+
+# every 7th day is held out for evaluation
+test_every = 7
+test_offset = 0
+
+# MaskablePPO
+total_timesteps = 300000
+n_envs = 4
+n_steps = 240
+batch_size = 240
+n_epochs = 10
+learning_rate = 0.0001
+gamma = 0.97
+gae_lambda = 0.95
+ent_coef = 0.0
+net_arch = [256, 256]
+checkpoint_every = 50000
+seed = 0
+
+# behavior cloning (python -m ems.rl pretrain)
+bc_schedule = "results/openreac_tap_2025_band095"
+bc_epochs = 200
+bc_lr = 0.001
+bc_batch_size = 256
