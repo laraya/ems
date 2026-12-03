@@ -4,8 +4,10 @@
 
 | 폴더 | 내용 | 생성 코드 / 설정 |
 |---|---|---|
-| `openreac_tap_2025/` | OpenReac(Pyomo/Ipopt) + OLTC 130대, 1차 OPF → DP 이산화 → 2차 OPF | 커밋 `f2a64a9`, `configs/openreac_2025.toml` |
-| `openreac_baseline_2025/` | 조작 없음 기준(경제급전, 조상설비 개방, 케이스 전압 설정값) | 커밋 `2868af5`, `mode = "baseline"` |
+| `openreac_tap_2025/` | OpenReac(Pyomo/Ipopt) + OLTC 130대(이전 배치 `to_bus`), 운영대역 1.00–1.04 pu, 1차 OPF → DP 이산화 → 2차 OPF | 커밋 `f2a64a9`, `configs/openreac_2025.toml` |
+| `openreac_baseline_2025/` | 조작 없음 기준(경제급전, 조상설비 개방, 케이스 전압 설정값). 보조 변압기 이상 변압기(OLTC 없음) — 탭 제어 결과와 계통 모델이 다름 | 커밋 `2868af5`, `mode = "baseline"` |
+| `openreac_tap_2025_band095/` | 운영대역 0.95–1.05 pu(모든 전압), 보조 변압기 선로 전압 기준 배치(95대) — 문서 10절 | 커밋 `421febc`, `configs/openreac_2025_band095.toml` |
+| `openreac_baseline_2025_band095/` | 같은 계통(95대, 탭 중립)의 조작 없음 기준 | 같은 설정, `--mode baseline` |
 | `lossmin_sample_2025/{alpha0,lossmin}/` | 손실 최소화 시험: 계절별 1주(28일)의 α = 0(현재)과 α = 1(손실 최소). 문서 9절 | `configs/openreac_2025.toml`, `configs/openreac_2025_lossmin.toml`, `--days 15-21,105-111,196-202,288-294` |
 
 | 파일 | 내용 |
