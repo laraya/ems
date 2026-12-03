@@ -1,5 +1,6 @@
 """Command line.
 
+    python -m ems.rl pretrain  --config configs/rl_2025_v2.toml --out results/rl_2025_v2
     python -m ems.rl train     --config configs/rl_2025.toml --out results/rl_2025
     python -m ems.rl evaluate  --config configs/rl_2025.toml --out results/rl_2025 \\
                                [--model results/rl_2025/ppo_final.zip] [--schedule results/openreac_tap_2025]
@@ -18,7 +19,7 @@ from .config import RLConfig
 
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(prog="ems.rl")
-    ap.add_argument("command", choices=["train", "evaluate"])
+    ap.add_argument("command", choices=["pretrain", "train", "evaluate"])
     ap.add_argument("--config", type=Path)
     ap.add_argument("--out", type=Path, default=Path("results/rl_2025"))
     ap.add_argument("--model", action="append", default=[], help="trained model(s) to evaluate")
@@ -31,6 +32,12 @@ def main(argv: list[str] | None = None) -> None:
     ov = {"total_timesteps": a.timesteps} if a.timesteps else {}
     cfg = RLConfig.from_toml(a.config, **ov) if a.config else RLConfig.from_dict(ov)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+
+    if a.command == "pretrain":
+        from .imitation import pretrain
+
+        print(pretrain(cfg, a.out, a.schedule))
+        return
 
     if a.command == "train":
         from .train import train

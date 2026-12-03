@@ -57,3 +57,19 @@ def test_masks_block_exhausted_devices(env):
 def test_split_disjoint():
     tr, te = RLConfig().split_days(365)
     assert not set(tr) & set(te) and len(tr) + len(te) == 365
+
+
+SCHEDULE = Path(__file__).parents[1] / "results/openreac_tap_2025"
+
+
+@pytest.mark.skipif(not (SCHEDULE / "tap_schedule.csv.gz").exists(), reason="OPF schedule not available")
+def test_expert_rollout_respects_masks():
+    from ems.rl.imitation import _rollout
+
+    cfg = RLConfig(data_root=ROOT, max_tap_ops_per_day=6)
+    d = _rollout((cfg, str(SCHEDULE), [2]))
+    n = len(d["actions"])
+    assert n == 24 and d["obs"].shape[0] == n and d["returns"].shape == (n,)
+    m = d["masks"].reshape(n, -1, 3)
+    assert m[np.arange(n)[:, None], np.arange(m.shape[1]), d["actions"]].all()
+    assert (d["returns"] < 0).all()  # discounted sums of negative rewards

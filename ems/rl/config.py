@@ -73,6 +73,13 @@ class RLConfig:
     checkpoint_every: int = 50_000
     seed: int = 0
 
+    # --- behavior cloning (pre-training on an OPF+DP schedule) ------------------------
+    bc_schedule: str | None = None  # ems.openreac result folder; None = no pre-training
+    bc_epochs: int = 30
+    bc_lr: float = 1e-3
+    bc_batch_size: int = 256
+    bc_value_coef: float = 0.5  # weight of the value (Monte-Carlo return) regression
+
     @classmethod
     def from_toml(cls, path: str | Path, **overrides) -> "RLConfig":
         with open(path, "rb") as fh:

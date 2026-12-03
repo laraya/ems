@@ -49,6 +49,7 @@ def train(cfg: RLConfig, out_dir: str | Path, resume: str | None = None) -> Path
     venv = SubprocVecEnv(fns, start_method="spawn") if cfg.n_envs > 1 else DummyVecEnv(fns)
     if resume:
         model = MaskablePPO.load(resume, env=venv, device="cpu")
+        model.verbose = 1  # a behavior-cloned start is saved with verbose=0
     else:
         model = MaskablePPO(
             "MlpPolicy", venv, n_steps=cfg.n_steps, batch_size=cfg.batch_size, n_epochs=cfg.n_epochs,
