@@ -1,0 +1,74 @@
+{
+  "year": 2025,
+  "hours": 8760,
+  "stage1_relaxations": {
+    "band": 8273,
+    "no_line_limits": 309,
+    "case_limits": 155,
+    "pmin_zero+no_line_limits": 23
+  },
+  "stage2_relaxations": {
+    "band": 6742,
+    "case_limits": 1153,
+    "no_line_limits": 803,
+    "wide_voltage": 38,
+    "failed": 24
+  },
+  "pf_converged_hours": 8760,
+  "vmin_pu": 0.9419321883155244,
+  "vmax_pu": 1.0999999999648353,
+  "hours_with_bus_outside_band": 1954,
+  "hours_with_bus_outside_limits": 45,
+  "mean_losses_mw_pf": 631.6542133442359,
+  "annual_losses_gwh_pf": 5533.290908895507,
+  "hours_with_q_limited_units": 21,
+  "shunt_switches_per_year": {
+    "75": 958,
+    "77": 974,
+    "81": 955,
+    "93": 1391,
+    "95": 1094,
+    "136": 634,
+    "146": 1268,
+    "150": 859,
+    "153": 662,
+    "158": 1295,
+    "165": 911,
+    "166": 91,
+    "172": 1070
+  },
+  "max_switches_per_day": 4,
+  "runtime_seconds": 15101.8,
+  "config": {
+    "data_root": "data/kpg-193",
+    "year": 2025,
+    "renewable_q_ratio": 0.0,
+    "hydro_q_ratio": 0.5,
+    "hvdc_q_mode": "case",
+    "max_switch_per_day": 4,
+    "switch_penalty": 0.05,
+    "step_scale_mvar": 50.0,
+    "opf_max_it": 300,
+    "workers": 2,
+    "voltage_bands": {
+      "154": {
+        "target": 1.0,
+        "deadband": 0.05,
+        "vmin": null,
+        "vmax": null
+      },
+      "345": {
+        "target": 1.0,
+        "deadband": 0.05,
+        "vmin": null,
+        "vmax": null
+      },
+      "765": {
+        "target": 1.0,
+        "deadband": 0.05,
+        "vmin": null,
+        "vmax": null
+      }
+    }
+  }
+}
