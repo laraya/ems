@@ -6,6 +6,7 @@
 |---|---|---|
 | `openreac_tap_2025/` | OpenReac(Pyomo/Ipopt) + OLTC 130대, 1차 OPF → DP 이산화 → 2차 OPF | 커밋 `f2a64a9`, `configs/openreac_2025.toml` |
 | `openreac_baseline_2025/` | 조작 없음 기준(경제급전, 조상설비 개방, 케이스 전압 설정값) | 커밋 `2868af5`, `mode = "baseline"` |
+| `lossmin_sample_2025/{alpha0,lossmin}/` | 손실 최소화 시험: 계절별 1주(28일)의 α = 0(현재)과 α = 1(손실 최소). 문서 9절 | `configs/openreac_2025.toml`, `configs/openreac_2025_lossmin.toml`, `--days 15-21,105-111,196-202,288-294` |
 
 | 파일 | 내용 |
 |---|---|

@@ -38,10 +38,14 @@ class ORConfig:
     # A solution using more reactive slack than this (Mvar, sum over buses) is
     # treated as not holding the limits, and the next limits are tried.
     max_reactive_slack_mvar: float = 1.0
-    # OpenReac objective weights (see powsybl-optimizer docs). alpha = 0 keeps
-    # active power at the economic-dispatch targets (only quadratic deviation is
-    # penalised); alpha = 1 minimises total generation, i.e. it re-dispatches
-    # units freely to cut losses and ignores generation cost.
+    # OpenReac objective weights (see powsybl-optimizer docs; this is coeff_alpha).
+    # alpha = 0 penalises the quadratic deviation from the economic-dispatch
+    # targets; the penalty is weak, so units still move (tens to hundreds of MW)
+    # when that helps hold the voltages; alpha = 1 (OpenReac default) minimises
+    # total generation = losses. With alpha = 1 the dispatchable units share one
+    # scaling variable, P = P_ED + s (Pmax - P_ED), so active power only moves to
+    # cover the change in losses; the loss reduction comes from the voltage
+    # profile (generator set-points, shunts, taps), not from re-dispatch.
     active_power_variation_rate: float = 0.0
     penalty_units_reactive: float = 0.1
     # pypowsybl enum names: NO_GENERATION / CONFIGURED / ALL_BUSES
