@@ -83,6 +83,30 @@ def test_network_reproduces_case_operating_point(model):
     n.set_working_variant("InitialState")
 
 
+@pytest.mark.parametrize("placement,n_tx", [("line_voltage", 95), ("to_bus", 130)])
+def test_transformer_placement(placement, n_tx):
+    """Lines are built at a single nominal voltage, with one voltage-class
+    transformer per (bus, line voltage) where they end at another voltage."""
+    if not HAS_DATA:
+        pytest.skip("KPG 193 data not available")
+    from ems.openreac.iidm import build_network
+    from ems.vsc.dataset import KPGDataset
+
+    cfg = ORConfig(data_root=ROOT, aux_transformer_placement=placement)
+    n = build_network(KPGDataset(cfg.year_root, cfg.year), cfg)
+    vl = n.get_voltage_levels().nominal_v
+    ln = n.get_lines()
+    assert (ln.voltage_level1_id.map(vl) == ln.voltage_level2_id.map(vl)).all()
+    tx = n.get_2_windings_transformers()
+    assert len(tx) == n_tx and (tx.voltage_level1_id.map(vl) != tx.voltage_level2_id.map(vl)).all()
+    if placement == "line_voltage":
+        # Yeoncheon (bus 2, 345 kV) - Ganghwa (bus 6, 154 kV) is a 154 kV line: the
+        # transformer is at Yeoncheon; the 765-345 kV routes at Pyeongtaek (bus 51)
+        # are 345 kV lines: no 765 kV busbar at Pyeongtaek
+        assert {"TX2x154", "TX51x154"} <= set(tx.index)
+        assert not {"TX6x345", "TX51x765"} & set(tx.index)
+
+
 def test_baseline_hour(model):
     info = model.set_hour(model.ds.day(1), 1, None)
     assert info["dispatch_status"] == "ok"
@@ -150,7 +174,7 @@ def test_tap_dp_budget_and_tracking():
 @pytest.mark.skipif(IPOPT is None, reason="Ipopt executable not found")
 def test_tap_hour_pyomo(tap_model):
     m = tap_model
-    assert len(m.taps) == 130
+    assert len(m.taps) == 95
     m.set_hour(m.ds.day(100), 13, None)
     ok, relax, ind = m.openreac(variable_shunts=True, variable_taps=True)
     assert ok, ind
@@ -177,4 +201,4 @@ def test_pyomo_variable_ideal_transformers():
     m._set_limits(m.band_vmin, m.band_vmax, m.aux_band)
     r = pyomo_reac.solve(m.n, pyomo_reac.ReacOptions(ipopt_executable=IPOPT), None, m.taps)
     assert r.ok, r.status
-    assert len(r.tap_rho) == 130 and r.tap_rho.between(0.9 - 1e-6, 1.1 + 1e-6).all()
+    assert len(r.tap_rho) == 95 and r.tap_rho.between(0.9 - 1e-6, 1.1 + 1e-6).all()

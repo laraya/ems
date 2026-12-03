@@ -59,6 +59,12 @@ class ORConfig:
     # the tap range below is an assumption (default +/-10 %, 17 positions =
     # 1.25 % per step). rho multiplies the side-1 (remote voltage class) ratio.
     tap_control: bool = True
+    # Where the voltage-class transformers sit (see iidm.line_voltages):
+    # "line_voltage": at each line end whose bus has another nominal voltage
+    #                 than the line (95 transformers at 88 buses)
+    # "to_bus":       at the to-bus of every route between two nominal voltages
+    #                 (130 transformers; results archived before this option)
+    aux_transformer_placement: str = "line_voltage"
     # leakage reactance of the tap transformers, pu on their own rating (= sum of
     # rateA of the routes they feed). Only used with tap_control.
     tap_transformer_xk: float = 0.15
@@ -111,6 +117,8 @@ class ORConfig:
             }
         if kw.get("backend", "pyomo") not in ("pyomo", "ampl"):
             raise ValueError("backend must be 'pyomo' or 'ampl'")
+        if kw.get("aux_transformer_placement", "line_voltage") not in ("line_voltage", "to_bus"):
+            raise ValueError("aux_transformer_placement must be 'line_voltage' or 'to_bus'")
         if kw.get("mode", "openreac") not in ("openreac", "baseline"):
             raise ValueError("mode must be 'openreac' or 'baseline'")
         return cls(**kw)

@@ -6,9 +6,12 @@ susceptances. The network is therefore built element by element:
 
 * one substation / bus-breaker voltage level / bus per KPG bus, nominal voltage
   = ``baseKV`` (154, 345, 765 kV)
-* branches between buses of the same nominal voltage -> lines
-* branches between different nominal voltages (KPG lumps the transformer into
-  the route) -> line to an auxiliary bus + 1.0 pu transformer (see below)
+* branches -> lines at their own voltage (``voltage_kv`` of the line
+  metadata). Where a line ends at a bus of another nominal voltage (KPG 193
+  lumps each substation into one bus and leaves its transformers out, i.e.
+  ideal), the line ends at an auxiliary bus of the line voltage inside that
+  substation, joined to the bus by a 1.0 pu voltage-class transformer (see
+  ``build_network``)
 * conventional units ``G<gen_id>``, hydro ``H<bus>``, pumped storage ``P<bus>``
 * one load per bus ``L<bus>`` (demand minus solar/wind), HVDC terminals as
   fixed loads ``DC<k>F`` / ``DC<k>T``
@@ -20,6 +23,8 @@ susceptances. The network is therefore built element by element:
 """
 
 from __future__ import annotations
+
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -73,22 +78,31 @@ def build_network(ds: KPGDataset, cfg: ORConfig) -> pp.network.Network:
 
     # ---- branches --------------------------------------------------------
     # PowSyBl cannot solve a line joining two nominal voltages, and a
-    # transformer must stay inside one substation. A route f(kV1) -> t(kV2)
-    # is therefore modelled as a kV1 line to an auxiliary kV1 bus inside
-    # substation t, plus a 1.0 pu-ratio transformer of negligible impedance
-    # (TX_X_PU) between the auxiliary bus and bus t.
+    # transformer must stay inside one substation. Each line is therefore
+    # built at its own voltage (line_voltages); at an end whose bus has another
+    # nominal voltage it stops at an auxiliary bus of the line voltage inside
+    # that substation, joined to the bus by a voltage-class transformer
+    # TX<bus>x<line kV> shared by all lines of that voltage at the bus.
+    # With a 1.0 ratio and negligible impedance (TX_X_PU, no tap control) this
+    # reproduces the KPG case, where the transformers are ideal.
+    line_kv = line_voltages(ds, cfg)
     lines, aux, aux_rating = [], {}, {}
+
+    def end(b: int, lkv: float, rating: float) -> tuple[str, str]:
+        if kv[b] == lkv:
+            return vl_id(b), bus_id(b)
+        aux_rating[(b, lkv)] = aux_rating.get((b, lkv), 0.0) + rating
+        return aux.setdefault((b, lkv), (f"VL{b}x{int(lkv)}", f"B{b}x{int(lkv)}"))
+
     for k, br in enumerate(case["branch"]):
         f, t = int(br[F_BUS]), int(br[T_BUS])
         if br[BR_STATUS] <= 0:
             continue
-        zb = kv[f] ** 2 / base
-        if kv[f] == kv[t]:
-            vl2, b2 = vl_id(t), bus_id(t)
-        else:
-            vl2, b2 = aux.setdefault((t, kv[f]), (f"VL{t}x{int(kv[f])}", f"B{t}x{int(kv[f])}"))
-            aux_rating[(t, kv[f])] = aux_rating.get((t, kv[f]), 0.0) + br[RATE_A]
-        lines.append(dict(id=f"LN{k + 1}", voltage_level1_id=vl_id(f), bus1_id=bus_id(f),
+        lkv = line_kv[k]
+        zb = lkv ** 2 / base
+        vl1, b1 = end(f, lkv, br[RATE_A])
+        vl2, b2 = end(t, lkv, br[RATE_A])
+        lines.append(dict(id=f"LN{k + 1}", voltage_level1_id=vl1, bus1_id=b1,
                           voltage_level2_id=vl2, bus2_id=b2,
                           r=br[BR_R] * zb, x=br[BR_X] * zb, g1=0.0, g2=0.0,
                           b1=br[BR_B] / 2 / zb, b2=br[BR_B] / 2 / zb))
@@ -170,6 +184,33 @@ def build_network(ds: KPGDataset, cfg: ORConfig) -> pp.network.Network:
     return n
 
 
+def line_voltages(ds: KPGDataset, cfg: ORConfig) -> np.ndarray:
+    """Nominal voltage (kV) at which each case branch is built.
+
+    ``aux_transformer_placement = "line_voltage"``: the ``voltage_kv`` of the
+    line metadata. 392 of the 746 KPG 193 (2025) lines end at a bus of another
+    nominal voltage: the 346 routes between 154/345/765 kV buses (always 154 or
+    345 kV lines) and 46 154 kV lines between two 345 kV buses. Their reactance
+    per km equals that of ordinary lines of the same voltage, so the case holds
+    no transformer impedance.
+
+    ``"to_bus"`` (results before this option): the from-bus voltage, so the
+    transformer sits at the to-bus. KPG 193 lists every branch from the lower
+    to the higher bus number, so this placement follows the bus numbering."""
+    case = ds.case
+    bus = case["bus"]
+    kv = {int(b): float(k) for b, k in zip(bus[:, BUS], bus[:, BASE_KV])}
+    f_bus = case["branch"][:, F_BUS].astype(int)
+    if cfg.aux_transformer_placement == "to_bus":
+        return np.array([kv[f] for f in f_bus])
+    path = Path(ds.root) / f"network/metadata/line_metadata/line_metadata_{ds.year}.csv"
+    meta = pd.read_csv(path, encoding="utf-8-sig")
+    t_bus = case["branch"][:, T_BUS].astype(int)
+    if len(meta) != len(f_bus) or not ((meta.fbus.to_numpy() == f_bus) & (meta.tbus.to_numpy() == t_bus)).all():
+        raise ValueError(f"{path} does not match the case branches")
+    return meta.voltage_kv.to_numpy(dtype=float)
+
+
 def aux_x_pu(rating_mva: float, cfg: ORConfig, base: float = 100.0) -> float:
     """Reactance (pu on ``base``) of an auxiliary voltage-class transformer.
 
@@ -178,7 +219,7 @@ def aux_x_pu(rating_mva: float, cfg: ORConfig, base: float = 100.0) -> float:
     near-zero impedance, taps that differ by one step around a loop drive
     huge circulating currents. It is ``tap_transformer_xk`` (pu on the
     transformer's own rating) with the rating taken as the sum of the rateA
-    of the routes the transformer feeds (an assumption: KPG 193 has no
+    of the lines the transformer feeds (an assumption: KPG 193 has no
     transformer data)."""
     if not cfg.tap_control:
         return TX_X_PU
