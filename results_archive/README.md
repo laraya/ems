@@ -20,4 +20,4 @@
 `ln -s ../results_archive/openreac_tap_2025 results/openreac_tap_2025`
 
 다시 만들기: `python -m ems.openreac --config configs/openreac_2025.toml --workers 4 --out results/openreac_tap_2025`
-(4코어 약 4–5시간, `IPOPT_EXECUTABLE` 필요)
+(1·2차 OPF, 4코어로 수 시간, `IPOPT_EXECUTABLE` 필요)
