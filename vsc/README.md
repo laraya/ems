@@ -19,6 +19,8 @@ MATPOWER와 pandapower는 위반 판정까지 완전히 일치한다:
 이때 pandapower와 MATPOWER에는 무효전력 한계 되돌림 등의 외부 루프를 넣었다. 보정 없이 각 엔진을 그대로 쓰면
 pandapower와 MATPOWER는 위반 2,671 h, 모선 27개로 과대 평가하고, OpenLoadFlow만 1,468 h, 15개를 낸다:
 [docs/baseline_native_compare.md](docs/baseline_native_compare.md).
+과대 평가가 생기는 과정을 한 시간(2025-06-09 19시)에 대해 라운드별로 따라간 예:
+[docs/fake_overvoltage_example.md](docs/fake_overvoltage_example.md).
 
 baseline에서 위반이 가장 작은 시간(2025-12-22 14시, 신안 1.05011 pu)은 OPF 없이 조상설비만 조작해도 해소된다.
 모든 조합을 조류계산으로 확인한 결과, 영암 리액터 1대 투입이 최소 조작이다:

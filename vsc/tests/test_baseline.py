@@ -241,3 +241,27 @@ def test_shunt_relief_solve_hour():
     assert sr.dev[k].bus_id == 136
     sr.restore_base()
     assert np.abs(sr.evaluate(()).vm - r["base"].vm).max() < 1e-8
+
+
+@needs_data
+def test_q_rounds_fake_overvoltage():
+    """2025-06-09 19:00: replaying MATPOWER's pf.enforce_q_lims round by round
+    gives runpf's own result; Gwangyang (134) is fixed at Qmax in round 1 and
+    ends above its set-point, which the corrected engine does not reproduce."""
+    pytest.importorskip("oct2py")
+    pytest.importorskip("matpower")
+    import shutil
+
+    if not shutil.which("octave-cli") and not shutil.which("octave"):
+        pytest.skip("GNU Octave not installed")
+    from ems.baseline.q_rounds import analyse, tables
+
+    native = BaselineConfig(data_root=ROOT, engine="matpower", native=True, distributed_slack=False)
+    a = analyse(pd.Timestamp("2025-06-09 19:00").to_pydatetime(), native, BaselineConfig(data_root=ROOT, engine="matpower"), None)
+    assert a["dv_check"] < 1e-9
+    assert a["watch"] == [133, 134, 137]
+    _, units, _, summary = tables(a)
+    g = units.set_index("unit")
+    assert (g.loc[["G144", "G145", "G146"], "converted_round"] == 1).all()
+    assert g.loc["G144", "v_bus_runpf_pu"] > 1.05 > g.loc["G144", "v_bus_corrected_pu"]
+    assert summary["buses_over_corrected"] == []
