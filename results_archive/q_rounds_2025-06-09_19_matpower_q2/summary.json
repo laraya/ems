@@ -1,0 +1,41 @@
+{
+ "timestamp": "2025-06-09 19:00",
+ "day": 160,
+ "hour": 20,
+ "enforce_q_lims": 2,
+ "n_rounds": 19,
+ "start": "results",
+ "n_converted": {
+  "1": 1,
+  "2": 1,
+  "3": 1,
+  "4": 1,
+  "5": 1,
+  "6": 1,
+  "7": 1,
+  "8": 1,
+  "9": 1,
+  "10": 1,
+  "11": 1,
+  "12": 1,
+  "13": 1,
+  "14": 1,
+  "15": 1,
+  "16": 1,
+  "17": 1,
+  "18": 1,
+  "19": 0
+ },
+ "replay_vs_runpf_max_dv_pu": 1.1102230246251565e-15,
+ "n_q_limited_runpf": 18,
+ "n_q_limited_corrected": 18,
+ "runpf_limited_voltage_wrong_side": [],
+ "buses_over_runpf": [],
+ "buses_over_corrected": [],
+ "watch": [
+  133,
+  134,
+  137
+ ],
+ "seconds": 21.9
+}

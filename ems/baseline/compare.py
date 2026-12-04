@@ -29,9 +29,9 @@ import pandas as pd
 from .config import BaselineConfig
 from .report import AXIS, INK2, _fmt_ts, _md_table, _style, bus_label, load
 
-# categorical slots 1-3 for the engines, 7 / 4 / 5 for the pairs
+# categorical slots 1-3 for the engines, 7 / 4 / 5 / 6 / 8 / 1 for the pairs (up to 4 runs)
 ENGINE_COLOR = {"pandapower": "#257de0", "OpenLoadFlow": "#f47230", "MATPOWER": "#00b894"}
-PAIR_COLORS = ["#6a4ce2", "#f2a600", "#ee7fac"]
+PAIR_COLORS = ["#6a4ce2", "#f2a600", "#ee7fac", "#008a17", "#ec4647", "#257de0"]
 ENGINE_NAME = {"pandapower": "pandapower", "openloadflow": "OpenLoadFlow", "matpower": "MATPOWER"}
 
 
@@ -250,7 +250,10 @@ def fig_violation_hours(r: dict, path: Path) -> None:
     ax.set_yticks(y, [f"{bus_label(r['meta'], b)} · {k} kV" for b, k in zip(bt.bus_id, bt.kv)])
     ax.set_xlim(0, bt[hc].max().max() * 1.35)
     ax.set_xlabel("전압 위반 시간 (h, 0.95–1.05 pu)")
-    ax.set_title("모선별 전압 위반 시간: " + " / ".join(names), loc="left")
+    title = "모선별 전압 위반 시간: " + " / ".join(names)
+    if len(title) > 80:  # long run names: one per line
+        title = "모선별 전압 위반 시간 (막대 위→아래): " + "\n".join(names)
+    ax.set_title(title, loc="left")
     ax.legend(handles=[Patch(color=_color(nm, k), label=nm) for k, nm in enumerate(names)], loc="lower right")
     ax.grid(axis="y", visible=False)
     fig.tight_layout()

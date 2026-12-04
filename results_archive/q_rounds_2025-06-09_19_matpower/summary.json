@@ -2,6 +2,7 @@
  "timestamp": "2025-06-09 19:00",
  "day": 160,
  "hour": 20,
+ "enforce_q_lims": 1,
  "n_rounds": 3,
  "start": "results",
  "n_converted": {
@@ -29,5 +30,5 @@
   134,
   137
  ],
- "seconds": 8.3
+ "seconds": 7.9
 }

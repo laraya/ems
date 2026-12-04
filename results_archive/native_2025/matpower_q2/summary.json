@@ -1,0 +1,43 @@
+{
+  "year": 2025,
+  "mode": "baseline",
+  "engine": "matpower",
+  "hours": 8760,
+  "voltage_limits_pu": {
+    "154": [
+      0.95,
+      1.05
+    ],
+    "345": [
+      0.95,
+      1.05
+    ],
+    "765": [
+      0.95,
+      1.05
+    ]
+  },
+  "violation_tol_pu": 0.0001,
+  "native": true,
+  "hvdc_q_mode": "case",
+  "distributed_slack": false,
+  "enforce_q_lims": 2,
+  "loadflow": {
+    "CONVERGED": 8759,
+    "FAILED": 1
+  },
+  "dispatch": {
+    "ok": 8735,
+    "min_gen_excess": 25
+  },
+  "vmin_pu": 0.851998251845168,
+  "vmax_pu": 1.0601806196074042,
+  "hours_with_bus_outside_limits": 1477,
+  "hours_with_bus_over": 1477,
+  "hours_with_bus_under": 2,
+  "bus_hours_outside_limits": 2967,
+  "annual_losses_gwh": 6325.83529498234,
+  "hours_with_q_limited_units": 8745,
+  "hours_with_units_p_outside_limits": 4262,
+  "runtime_seconds": 2008.4
+}

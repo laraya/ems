@@ -1,0 +1,19 @@
+﻿metric,MATPOWER (enforce_q_lims=0),MATPOWER (enforce_q_lims=1),MATPOWER (enforce_q_lims=2),OpenLoadFlow (olf)
+converged hours,8760.0,8758.0,8759.0,8759.0
+excluded hours,23.0,23.0,23.0,23.0
+hours with a violation,1220.0,2671.0,1466.0,1468.0
+violating buses,15.0,27.0,16.0,15.0
+violating bus-hours,2668.0,8412.0,2914.0,2913.0
+Vmax (pu),1.0601,1.06829,1.06018,1.06018
+Vmin (pu),0.96861,0.96367,0.96808,0.96804
+losses (GWh),6359.78919058,6310.70667452,6307.67863531,6308.2667299899995
+Q-limited unit-hours,91646.0,98194.0,84613.0,84464.0
+mean slack (MW),24.832806141696235,19.216208022204416,18.868770695891037,18.923486752890007
+median seconds per hour,0.13751000000000002,0.22199,0.87287,0.0379
+unit-hours at a Q limit on the wrong side of V set-point,0.0,14995.0,38.0,0.0
+hours with such a unit,0.0,4688.0,30.0,0.0
+"max |V - Vset| at a Q limit (wrong side, pu)",0.0,0.028610000000000024,0.0009399999999999409,0.0
+unit-hours with Q outside limits (> 1 Mvar),90812.0,0.0,0.0,0.0
+unit-hours with P outside Pmin / Pmax,4352.0,4255.0,4251.0,4211.0
+max P above Pmax (MW),486.78594,485.07863999999995,484.74594,484.87813000000006
+max P below Pmin (MW),22.4589,25.010930000000002,25.010930000000002,24.99794

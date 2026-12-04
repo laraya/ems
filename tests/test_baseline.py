@@ -265,3 +265,28 @@ def test_q_rounds_fake_overvoltage():
     assert (g.loc[["G144", "G145", "G146"], "converted_round"] == 1).all()
     assert g.loc["G144", "v_bus_runpf_pu"] > 1.05 > g.loc["G144", "v_bus_corrected_pu"]
     assert summary["buses_over_corrected"] == []
+
+
+@needs_data
+def test_q_rounds_one_at_a_time():
+    """pf.enforce_q_lims = 2 at 2025-06-09 19:00: the replay matches runpf,
+    the Suncheon hydro unit (largest violation) is fixed first and Gwangyang
+    stays voltage-controlled, so no bus violates."""
+    pytest.importorskip("oct2py")
+    pytest.importorskip("matpower")
+    import shutil
+
+    if not shutil.which("octave-cli") and not shutil.which("octave"):
+        pytest.skip("GNU Octave not installed")
+    from ems.baseline.q_rounds import analyse, tables
+
+    native = BaselineConfig(data_root=ROOT, engine="matpower", native=True, distributed_slack=False, enforce_q_lims=2)
+    a = analyse(pd.Timestamp("2025-06-09 19:00").to_pydatetime(), native,
+                BaselineConfig(data_root=ROOT, engine="matpower"), [133, 134, 137])
+    assert a["dv_check"] < 1e-9
+    _, units, _, summary = tables(a)
+    g = units.set_index("unit")
+    assert g.loc["H133", "converted_round"] == 1
+    assert g.loc[["G144", "G145", "G146"], "converted_round"].isna().all()
+    assert all(n == 1 for k, n in summary["n_converted"].items() if int(k) < len(summary["n_converted"]))
+    assert summary["buses_over_runpf"] == []

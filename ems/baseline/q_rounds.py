@@ -64,8 +64,11 @@ def reproduce(m: MatpowerModel, prof, hour: int) -> np.ndarray | None:
     return m.V.copy() if warm and m.V is not None else None
 
 
-def replay(m: MatpowerModel, V0: np.ndarray | None, max_rounds: int = 30) -> list[dict]:
-    """The rounds of ``pf.enforce_q_lims = 1`` for the hour set in ``m`` (after ``set_hour``)."""
+def replay(m: MatpowerModel, V0: np.ndarray | None, mode: int = 1, max_rounds: int = 300) -> list[dict]:
+    """The rounds of ``pf.enforce_q_lims = mode`` for the hour set in ``m`` (after ``set_hour``).
+
+    mode 1: every violating unit is fixed at its limit after a round; mode 2:
+    only the unit with the largest violation (``mp.dme_gen.violated_q_lims``)."""
     mpc = {k: (v.copy() if hasattr(v, "copy") else v) for k, v in m.mpc.items()}
     gen, bus = mpc["gen"], mpc["bus"]
     on = gen[:, G_STATUS] > 0
@@ -87,6 +90,9 @@ def replay(m: MatpowerModel, V0: np.ndarray | None, max_rounds: int = 30) -> lis
         gen[on, G_QG] = q[on]  # MATPOWER keeps the solved Q of every unit (fixed Q at PQ buses)
         up = np.flatnonzero(on & (q > gen[:, G_QMAX] + VIOLATION_MVA))
         lo = np.flatnonzero(on & (q < gen[:, G_QMIN] - VIOLATION_MVA))
+        if mode == 2 and len(up) + len(lo):  # largest violation only, first one on a tie (Octave max)
+            j = int(np.argmax(np.r_[q[up] - gen[up, G_QMAX], gen[lo, G_QMIN] - q[lo]]))
+            up, lo = (up[[j]], lo[:0]) if j < len(up) else (up[:0], lo[[j - len(up)]])
         rounds.append({"round": k, "success": True, "V": V.copy(), "Qg": q.copy(),
                        "Pg": np.asarray(r["Pg"]).ravel().copy(), "bus_type": bus[:, BUS_TYPE].copy(),
                        "upper": up, "lower": lo})
@@ -114,7 +120,7 @@ def analyse(ts, native_cfg: BaselineConfig, corrected_cfg: BaselineConfig, watch
     nat = MatpowerModel(ds, native_cfg)
     V0 = reproduce(nat, prof, hour)
     nat.set_hour(prof, hour)
-    rounds = replay(nat, V0)
+    rounds = replay(nat, V0, int(native_cfg.enforce_q_lims))
     ok, init = nat.run(V0 is not None)
     if not ok or not rounds[-1]["success"]:
         raise RuntimeError("native load flow failed")
@@ -133,7 +139,7 @@ def analyse(ts, native_cfg: BaselineConfig, corrected_cfg: BaselineConfig, watch
     over = lambda v: (v > vmax + tol) | (v < vmin - tol)
     if watch is None:  # buses violating with runpf only
         watch = [int(ds.bus_ids[i]) for i in np.flatnonzero(over(v_nat) & ~over(v_cor))]
-    return {"ts": ts, "day": day, "hour": hour, "ds": ds, "nat": nat, "rounds": rounds, "init": init,
+    return {"ts": ts, "day": day, "hour": hour, "mode": int(native_cfg.enforce_q_lims), "ds": ds, "nat": nat, "rounds": rounds, "init": init,
             "v_nat": v_nat, "v_cor": v_cor, "res_cor": res, "dv_check": dv, "watch": watch,
             "vmin": vmin, "vmax": vmax, "tol": tol, "secs": secs}
 
@@ -209,7 +215,7 @@ def tables(a: dict) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, dict]:
     wrong = (up & (units.v_bus_runpf_pu > units.v_set_pu + 1e-4)) | (lo & (units.v_bus_runpf_pu < units.v_set_pu - 1e-4))
     summary = {
         "timestamp": f"{a['ts']:%Y-%m-%d %H:%M}", "day": a["day"], "hour": a["hour"],
-        "n_rounds": len(rounds), "start": a["init"],
+        "enforce_q_lims": a["mode"], "n_rounds": len(rounds), "start": a["init"],
         "n_converted": {str(r["round"]): len(r["upper"]) + len(r["lower"]) for r in rounds if r["success"]},
         "replay_vs_runpf_max_dv_pu": a["dv_check"],
         "n_q_limited_runpf": int(units.converted_round.notna().sum()),
@@ -235,11 +241,14 @@ def figure(a: dict, rnd: pd.DataFrame, units: pd.DataFrame, out: Path, q_bus: in
     ds, watch = a["ds"], a["watch"]
     name_of = dict(zip(ds.bus_meta.index, ds.bus_meta["name_Korean"]))
     n = len(rnd) - 1
-    labels = [f"{r}차" for r in rnd["round"][:n]]
-    labels[0] = "1차\n(모두 PV)"
-    labels[-1] = f"{n}차\n= runpf 결과"
-    labels.append("보정 엔진\n(되돌림)")
+    many = n > 6  # e.g. pf.enforce_q_lims = 2, one unit per round: round numbers only
+    labels = [f"{r}" if many else f"{r}차" for r in rnd["round"][:n]]
+    if not many:
+        labels[0] = "1차\n(모두 PV)"
+        labels[-1] = f"{n}차\n= runpf 결과"
+    labels.append("보정\n엔진" if many else "보정 엔진\n(되돌림)")
     x = np.arange(len(labels))
+    xlabel = f"라운드 (1차: 모두 PV, {n}차: runpf 결과)" if many else None
     vlim = float(a["vmax"][ds.bus_index[watch[0]]]) if watch else 1.05
 
     fig, (a1, a2) = plt.subplots(1, 2, figsize=(11.2, 4.4), gridspec_kw={"width_ratios": [1.15, 1]})
@@ -252,6 +261,7 @@ def figure(a: dict, rnd: pd.DataFrame, units: pd.DataFrame, out: Path, q_bus: in
     a1.axhline(vlim, color=INK2, lw=1, ls="--")
     a1.text(-0.25, vlim, f"기준 {vlim:g}", va="bottom", ha="left", color=INK2, fontsize=8.5)
     a1.set_xticks(x, labels)
+    a1.set_xlabel(xlabel)
     a1.set_xlim(-0.3, x[-1] + 0.4)
     a1.set_ylabel("전압 (pu)")
     a1.grid(axis="y")
@@ -269,17 +279,20 @@ def figure(a: dict, rnd: pd.DataFrame, units: pd.DataFrame, out: Path, q_bus: in
         cols = ["#9a9a9a"] * n + ["#257de0"]
         cols[0] = "#f47230"
         bars = a2.bar(x, q, color=cols, width=0.62)
-        for bx, qq in zip(bars, q):
+        for i, (bx, qq) in enumerate(zip(bars, q)):
+            if many and i not in (0, 1, n - 1, n):
+                continue
             a2.text(bx.get_x() + bx.get_width() / 2, qq, f"{qq:,.0f}", ha="center", va="bottom", fontsize=8.5)
         a2.axhline(qmax, color=INK2, lw=1, ls="--", label=f"무효전력 한계 합계 {qmax:,.1f} Mvar")
         a2.legend(loc="upper right", fontsize=8.5)
         a2.set_xticks(x, labels)
+        a2.set_xlabel(xlabel)
         a2.set_ylim(min(q.min(), 0) * 1.12, max(q.max(), qmax) * 1.12)
         a2.set_ylabel("Mvar")
         a2.grid(axis="y")
         a2.set_axisbelow(True)
         a2.set_title(f"(b) {name_of.get(key, key)}({key}) 발전기 {len(us)}대의 무효전력 합계")
-    fig.suptitle(f"MATPOWER runpf 무효전력 한계 처리 라운드 — {a['ts']:%Y-%m-%d %H:%M}", x=0.01, ha="left",
+    fig.suptitle(f"MATPOWER runpf 무효전력 한계 처리 라운드 (pf.enforce_q_lims = {a['mode']}) — {a['ts']:%Y-%m-%d %H:%M}", x=0.01, ha="left",
                  fontsize=10.5, fontweight="bold")
     fig.subplots_adjust(left=0.065, right=0.99, top=0.86, bottom=0.17, wspace=0.22)
     fig.savefig(out / "fig_rounds.png", dpi=150)
