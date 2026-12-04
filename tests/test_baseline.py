@@ -155,3 +155,31 @@ def test_matpower_matches_pandapower(model):
         assert set(ra["gens"].name[ra["q_limited"]]) == set(rb["gens"].name[rb["q_limited"]])
         assert abs(ra["losses_mw"] - rb["losses_mw"]) < 2
         assert rb["n_units_p_outside_limits"] == 0
+
+
+@needs_data
+def test_native_engines_single_slack():
+    """Engines "as is" (own algorithms, single slack): pandapower runpp and
+    MATPOWER runpf solve the same equations, so an hour in which no reference
+    bus reaches its reactive limit gives the same voltages."""
+    pytest.importorskip("oct2py")
+    pytest.importorskip("matpower")
+    import shutil
+
+    if not shutil.which("octave-cli") and not shutil.which("octave"):
+        pytest.skip("GNU Octave not installed")
+    from ems.baseline.mpw import MatpowerModel
+    from ems.baseline.network import BaselineModel
+    from ems.vsc.dataset import KPGDataset
+
+    cfg = BaselineConfig(data_root=ROOT, native=True, distributed_slack=False)
+    ds = KPGDataset(cfg.year_root, cfg.year)
+    a, b = BaselineModel(ds, cfg), MatpowerModel(ds, cfg)
+    prof = ds.day(1)
+    ia, ib = a.set_hour(prof, 1), b.set_hour(prof, 1)
+    assert a.run(warm=False)[0] and b.run(warm=False)[0]
+    ra, rb = a.results(ia), b.results(ib)
+    assert np.abs(ra["vm"] - rb["vm"]).max() < 1e-8
+    assert abs(ra["slack_mw"] - rb["slack_mw"]) < 1e-3
+    with pytest.raises(ValueError):
+        MatpowerModel(ds, BaselineConfig(data_root=ROOT, native=True, distributed_slack=True))

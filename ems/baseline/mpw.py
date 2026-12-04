@@ -67,6 +67,8 @@ class MatpowerModel:
     def __post_init__(self) -> None:
         ds, cfg = self.ds, self.cfg
         c = ds.case
+        if cfg.native and cfg.distributed_slack:
+            raise ValueError("MATPOWER's runpf has no distributed slack: use distributed_slack = false with native")
         if not (ds.bus_ids == np.arange(1, ds.n_bus + 1)).all():
             raise ValueError("the MATPOWER engine expects consecutive bus numbers 1..nb")
         self.base = float(c["baseMVA"])
@@ -159,6 +161,9 @@ class MatpowerModel:
         return {"dispatch": ed.status, "demand_mw": float(demand), "p_set": ed.p, "online": on}
 
     def _solve(self, V0):
+        if self.cfg.native:  # MATPOWER's own runpf (single slack, pf.enforce_q_lims)
+            return self.oc.feval("kpg_native_pf", self.mpc, float(self.ref_gen),
+                                 np.zeros((0, 1)) if V0 is None else V0.reshape(-1, 1), self.opt)
         return self.oc.feval("kpg_baseline_pf", self.mpc, self.w.reshape(-1, 1), float(self.ref_gen),
                              np.zeros((0, 1)) if V0 is None else V0.reshape(-1, 1), self.opt)
 
@@ -182,7 +187,11 @@ class MatpowerModel:
             "p_mw_res": np.asarray(r["Pg"]).ravel()[on], "q_mvar_res": np.asarray(r["Qg"]).ravel()[on],
             "vm_pu": gen[on, G_VG], "min_q_mvar": gen[on, G_QMIN], "max_q_mvar": gen[on, G_QMAX],
             "min_p_mw": gen[on, G_PMIN], "max_p_mw": gen[on, G_PMAX]}, index=np.flatnonzero(on))
-        q_lim = pd.Series(np.asarray(r["qmode"]).ravel()[on] != 0, index=g.index)
+        if self.cfg.native:
+            q_lim = (((g.q_mvar_res >= g.max_q_mvar - 1e-3) | (g.q_mvar_res <= g.min_q_mvar + 1e-3))
+                     & (g.max_q_mvar - g.min_q_mvar > 1e-3))
+        else:
+            q_lim = pd.Series(np.asarray(r["qmode"]).ravel()[on] != 0, index=g.index)
         conv = g.index < self.n_conv
         p_out = (g.p_mw_res < g.min_p_mw - 1e-3) | (g.p_mw_res > g.max_p_mw + 1e-3)
         return {

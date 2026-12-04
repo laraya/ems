@@ -1,0 +1,27 @@
+# Baseline load flow, KPG 193 2025 - engine "as is": pandapower with its own algorithms only.
+# Single slack at the reference unit (case reference bus 190, else the largest
+# committed unit); reactive limits by the engine's own method; no outer loops.
+data_root = "data/kpg-193"
+year = 2025
+workers = 4
+engine = "pandapower"
+native = true
+distributed_slack = false
+enforce_q_lims = true
+
+hydro_q_ratio = 0.5
+hvdc_q_mode = "case"
+loss_factor = 0.012
+violation_tol_pu = 1e-4
+
+[voltage_limits.154]
+vmin = 0.95
+vmax = 1.05
+
+[voltage_limits.345]
+vmin = 0.95
+vmax = 1.05
+
+[voltage_limits.765]
+vmin = 0.95
+vmax = 1.05

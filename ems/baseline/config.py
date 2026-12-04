@@ -51,6 +51,14 @@ class BaselineConfig:
     distributed_slack: bool = True
     max_iteration: int = 30
     tolerance_mva: float = 1e-6
+    # native = true: each engine with its own algorithms only. pandapower runpp
+    # and MATPOWER runpf with their built-in reactive-limit enforcement and no
+    # outer loops of this package (no Pmin / Pmax limit on the distributed
+    # slack, no PQ -> PV back-switching, no limit on the reference bus beyond
+    # what the engine does). OpenLoadFlow is native either way. With
+    # distributed_slack = false every engine uses a single slack at the
+    # reference unit (case reference bus, else the largest committed unit).
+    native: bool = False
 
     workers: int = 4
 
