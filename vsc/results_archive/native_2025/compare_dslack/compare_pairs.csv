@@ -1,0 +1,2 @@
+﻿pair,mean_abs_dv_pu,p99_abs_dv_pu,max_abs_dv_pu,bus_hours_dv_gt_1e-3,violating_bus_hours_both,violating_bus_hours_only_first,violating_bus_hours_only_second,violation_hours_differing,max_abs_losses_gap_mw,mean_losses_gap_mw,unit_hours_missing,q_limit_agreement_pct,q_limited_only_first,q_limited_only_second,mean_abs_dq_mvar
+OpenLoadFlow − pandapower,0.0002700129163031856,0.0069900000000000075,0.02866000000000002,84607,2890,5484,23,1215,19.638999999999896,-1.5049903582465378,0,98.48246203754096,14033,188,3.367368497785745

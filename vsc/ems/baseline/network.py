@@ -320,6 +320,18 @@ class BaselineModel:
         of the distributed slack and reactive limits (PV <-> PQ). Tries a warm
         start first, then DC and flat starts."""
         inits = (["results"] if warm else []) + ["dc", "flat"]
+        if self.cfg.native:  # pandapower's own reactive limits and slack, no outer loops
+            for init in inits:
+                self._reset_modes()
+                try:
+                    pp.runpp(self.net, algorithm="nr", init=init, calculate_voltage_angles=True,
+                             enforce_q_lims=self.cfg.enforce_q_lims, distributed_slack=self.cfg.distributed_slack,
+                             max_iteration=self.cfg.max_iteration, tolerance_mva=self.cfg.tolerance_mva,
+                             numba=True, check_connectivity=True)
+                    return True, init
+                except pp.LoadflowNotConverged:
+                    continue
+            return False, "failed"
         for init in inits:
             self._reset_modes()
             try:
@@ -344,6 +356,9 @@ class BaselineModel:
         g["p_mw_res"] = np.where(pv, net.res_gen.loc[g.index, "p_mw"], net.res_sgen.loc[mirrors, "p_mw"])
         g["q_mvar_res"] = np.where(pv, net.res_gen.loc[g.index, "q_mvar"], net.res_sgen.loc[mirrors, "q_mvar"])
         q_lim = pd.Series(~pv, index=g.index)
+        if self.cfg.native:  # no mirror units: a unit is limited when its Q sits at a limit
+            q_lim = (((g.q_mvar_res >= g.max_q_mvar - 1e-3) | (g.q_mvar_res <= g.min_q_mvar + 1e-3))
+                     & (g.max_q_mvar - g.min_q_mvar > 1e-3))
         conv = g.index.isin(self.conv_idx)
         p_out = (g.p_mw_res < g.min_p_mw - 1e-3) | (g.p_mw_res > g.max_p_mw + 1e-3)
         losses = float(net.res_line.pl_mw.sum() + net.res_impedance.pl_mw.sum())

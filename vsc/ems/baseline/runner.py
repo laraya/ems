@@ -144,7 +144,7 @@ def run_year(cfg: BaselineConfig, out_dir: str | Path, days: list[int] | None = 
         "year": cfg.year, "mode": "baseline", "engine": cfg.engine, "hours": int(len(summ)),
         "voltage_limits_pu": {str(k): [v.vmin, v.vmax] for k, v in cfg.voltage_limits.items()},
         "violation_tol_pu": cfg.violation_tol_pu,
-        "hvdc_q_mode": cfg.hvdc_q_mode, "distributed_slack": cfg.distributed_slack,
+        "native": cfg.native, "hvdc_q_mode": cfg.hvdc_q_mode, "distributed_slack": cfg.distributed_slack,
         "enforce_q_lims": cfg.enforce_q_lims,
         "loadflow": summ["loadflow"].value_counts().to_dict(),
         "dispatch": summ["dispatch"].value_counts().to_dict(),

@@ -82,8 +82,9 @@ class OLFModel:
                             participate=[True] * len(self.conv_ids) + [False] * len(self.hyd_ids),
                             droop=[4.0] * (len(self.conv_ids) + len(self.hyd_ids)))
         self.vl_ids = [f"VL{b}" for b in ds.bus_ids]
+        self.ref_bus = int(case["bus"][case["bus"][:, 1] == 3, 0][0])
         self.params = pp.loadflow.Parameters(
-            use_reactive_limits=True, distributed_slack=True,
+            use_reactive_limits=cfg.enforce_q_lims, distributed_slack=cfg.distributed_slack,
             balance_type=pp.loadflow.BalanceType.PROPORTIONAL_TO_GENERATION_P_MAX)
         self.net = n
 
@@ -100,11 +101,25 @@ class OLFModel:
         demand = (p_load.sum() - p_hyd.sum()) * (1 + self.cfg.loss_factor)
         ed = economic_dispatch(self.cost_a, self.cost_b, self.pmin, self.pmax, on, demand)
         n.update_generators(id=self.conv_ids, target_p=ed.p, connected=on.tolist(), target_v=self.conv_vset_kv)
+        if not self.cfg.distributed_slack:
+            # single slack at the reference unit's bus, as in the other engines
+            # (OpenLoadFlow would otherwise pick the most meshed bus itself)
+            cand = np.flatnonzero(on & (self.conv_bus == self.ref_bus))
+            if not len(cand):
+                on_idx = np.flatnonzero(on)
+                cand = on_idx[[np.argmax(self.pmax[on_idx])]]
+            self.params = self.pp.loadflow.Parameters(
+                use_reactive_limits=self.cfg.enforce_q_lims, distributed_slack=False,
+                provider_parameters={"slackBusSelectionMode": "NAME",
+                                     "slackBusesIds": f"VL{int(self.conv_bus[cand[0]])}"})
         return {"dispatch": ed.status, "demand_mw": float(demand), "p_set": ed.p, "online": on}
 
     def run(self, warm: bool) -> tuple[bool, str]:
         r = self.pp.loadflow.run_ac(self.net, self.params)[0]
         self.status = r.status.name
+        # with a single slack OpenLoadFlow leaves the generators at target_p and
+        # reports the balance as slack-bus mismatch
+        self.slack_mismatch = {x.id: x.active_power_mismatch for x in r.slack_bus_results}
         return r.status.name == "CONVERGED", "olf"
 
     def results(self, set_info: dict) -> dict:
@@ -120,6 +135,15 @@ class OLFModel:
             "vm_pu": (g.target_v / g.voltage_level_id.map(vl_kv)).to_numpy(),
             "min_q": g.min_q.to_numpy(), "max_q": g.max_q.to_numpy(),
             "min_p": g.min_p.to_numpy(), "max_p": g.max_p.to_numpy()}, index=g.index)
+        if not self.cfg.distributed_slack:
+            # attribute the slack-bus mismatch to the first committed unit there,
+            # as pandapower and MATPOWER do
+            bus_of = n.get_buses().voltage_level_id
+            for bid, mis in self.slack_mismatch.items():
+                vl = bus_of.get(bid, bid.rsplit("_", 1)[0])
+                at = [u for u in self.conv_ids if u in out.index and g.at[u, "voltage_level_id"] == vl]
+                if at:
+                    out.loc[at[0], "p_mw_res"] += mis
         q_lim = (((out.q_mvar_res >= out.max_q - 1e-3) | (out.q_mvar_res <= out.min_q + 1e-3))
                  & (out.max_q - out.min_q > 1e-3))
         conv = out.index.isin(self.conv_ids)

@@ -17,6 +17,13 @@
 | Q-limited unit-hours | 84,459 | 84,313 | 84,455 |
 | mean slack (MW) | 17.58 | 17.66 | 17.57 |
 | median seconds per hour | 0.1047 | 0.0390 | 0.0667 |
+| unit-hours at a Q limit on the wrong side of V set-point | 0 | 0 | 0 |
+| hours with such a unit | 0 | 0 | 0 |
+| max |V - Vset| at a Q limit (wrong side, pu) | 0 | 0 | 0 |
+| unit-hours with Q outside limits (> 1 Mvar) | 0 | 0 | 0 |
+| unit-hours with P outside Pmin / Pmax | 1 | 0 | 0 |
+| max P above Pmax (MW) | 0 | 0 | 1.0e-03 |
+| max P below Pmin (MW) | 2.0735 | 0 | 9.7e-04 |
 
 ## 엔진 쌍별 비교
 

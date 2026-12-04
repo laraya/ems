@@ -11,6 +11,9 @@
 
 비교 결과(표·그래프): `results_archive/baseline_2025_engines/`, 엔진별 결과: `results_archive/baseline_2025{,_olf,_matpower}/`.
 
+> 보정 없이 각 엔진을 그대로 쓴 비교는 [엔진 그대로 비교](baseline_native_compare.md)에 있다. pandapower와 MATPOWER는
+> 위반 2,671 h, 모선 27개, OpenLoadFlow는 1,468 h, 15개다.
+
 ## 결론
 
 **세 엔진의 답은 같다.**
