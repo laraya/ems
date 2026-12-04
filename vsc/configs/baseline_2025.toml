@@ -1,0 +1,27 @@
+# Baseline load flow (no voltage control) - KPG 193 2025, pandapower
+# Voltage criterion: 0.95-1.05 pu at all nominal voltages
+data_root = "data/kpg-193"
+year = 2025
+workers = 4
+
+hydro_q_ratio = 0.5
+hvdc_q_mode = "case"     # "case" (fixed Q = |P|/2 injection), "zero", or "pv" (terminals regulate VF/VT)
+loss_factor = 0.012
+
+enforce_q_lims = true
+distributed_slack = true
+max_iteration = 30
+tolerance_mva = 1e-6
+violation_tol_pu = 1e-4
+
+[voltage_limits.154]
+vmin = 0.95
+vmax = 1.05
+
+[voltage_limits.345]
+vmin = 0.95
+vmax = 1.05
+
+[voltage_limits.765]
+vmin = 0.95
+vmax = 1.05

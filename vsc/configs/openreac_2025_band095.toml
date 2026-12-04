@@ -1,0 +1,52 @@
+# Voltage control with OpenReac - KPG 193 2025, operating band 0.95-1.05 pu at all voltage levels
+data_root = "data/kpg-193"
+year = 2025
+mode = "openreac"          # or "baseline" (no optimisation)
+backend = "pyomo"          # "pyomo" (Pyomo + Ipopt, open source) or "ampl" (original OpenReac)
+# ipopt_executable = "/path/to/ipopt"   # default: $IPOPT_EXECUTABLE or ipopt on PATH
+
+workers = 4
+
+hydro_q_ratio = 0.5
+hvdc_q_mode = "case"
+loss_factor = 0.012
+
+fallback_to_case_limits = true
+active_power_variation_rate = 0.0   # keep economic-dispatch P
+penalty_units_reactive = 0.1
+reactive_slack_buses_mode = "NO_GENERATION"
+log_level_ampl = "ERROR"
+log_level_solver = "NOTHING"
+
+max_reactive_slack_mvar = 1.0
+
+# on-load tap changers on the 130 voltage-class transformers (assumed data)
+tap_control = true
+aux_transformer_placement = "line_voltage"   # 95 transformers at the line-voltage ends (default)
+tap_transformer_xk = 0.15        # leakage reactance, pu on own rating
+tap_rho_min = 0.90
+tap_rho_max = 1.10
+tap_positions = 17               # 1.25 % per step
+max_tap_ops_per_day = 10
+tap_op_penalty = 0.01
+penalty_transfo_ratio = 10.0
+
+max_switch_per_day = 4
+switch_penalty = 0.05
+step_scale_mvar = 50.0
+
+# operating band given to OpenReac (pu)
+[voltage_bands.154]
+vmin = 0.95
+vmax = 1.05
+
+[voltage_bands.345]
+vmin = 0.95
+vmax = 1.05
+
+[voltage_bands.765]
+vmin = 0.95
+vmax = 1.05
+
+[ipopt_options]
+max_cpu_time = 120.0

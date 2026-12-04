@@ -1,0 +1,41 @@
+{
+  "year": 2025,
+  "mode": "baseline",
+  "hours": 8760,
+  "pass1": {
+    "baseline": 8760
+  },
+  "pass2": {
+    "baseline": 8760
+  },
+  "loadflow": {
+    "CONVERGED": 8751,
+    "FAILED": 9
+  },
+  "dispatch": {
+    "ok": 8735,
+    "min_gen_excess": 25
+  },
+  "vmin_pu": 0.9680443937132929,
+  "vmax_pu": 1.0601880986962673,
+  "hours_with_bus_outside_band": 8751,
+  "hours_with_bus_outside_limits": 564,
+  "annual_losses_gwh": 6309.893250021004,
+  "hours_with_q_limited_units": 8737,
+  "shunt_switches_per_year": {
+    "75": 0,
+    "77": 0,
+    "81": 0,
+    "93": 0,
+    "95": 0,
+    "136": 0,
+    "146": 0,
+    "150": 0,
+    "153": 0,
+    "158": 0,
+    "165": 0,
+    "166": 0,
+    "172": 0
+  },
+  "runtime_seconds": 306.2
+}
