@@ -60,6 +60,20 @@ def _init(cfg: BaselineConfig) -> None:
 
 
 def _day(day: int, out: Path) -> tuple[int, dict]:
+    try:
+        return _run_day(day, out)
+    except Exception as exc:
+        # the GNU Octave session of the MATPOWER engine dies now and then in
+        # long runs (oct2py "Session died"); the same day then runs fine in a
+        # fresh session, so restart it and retry the day once
+        if _M.cfg.engine != "matpower" or "Session died" not in str(exc):
+            raise
+        log.warning("day %d: Octave session died, restarting and retrying the day", day)
+        _init(_M.cfg)
+        return _run_day(day, out)
+
+
+def _run_day(day: int, out: Path) -> tuple[int, dict]:
     m = _M
     ds, cfg = m.ds, m.cfg
     prof = ds.day(day)
