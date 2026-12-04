@@ -1,0 +1,19 @@
+﻿metric,pandapower,OpenLoadFlow
+converged hours,8760.0,8737.0
+excluded hours,23.0,23.0
+hours with a violation,2664.0,1465.0
+violating buses,27.0,15.0
+violating bus-hours,8374.0,2913.0
+Vmax (pu),1.06826,1.06019
+Vmin (pu),0.96366,0.96808
+losses (GWh),6310.0364896,6296.88738884
+Q-limited unit-hours,98158.0,84313.0
+mean slack (MW),19.138322427606727,17.662169212544352
+median seconds per hour,0.04273,0.038985
+unit-hours at a Q limit on the wrong side of V set-point,15010.0,0.0
+hours with such a unit,4690.0,0.0
+"max |V - Vset| at a Q limit (wrong side, pu)",0.02866000000000002,0.0
+unit-hours with Q outside limits (> 1 Mvar),58.0,0.0
+unit-hours with P outside Pmin / Pmax,292234.0,0.0
+max P above Pmax (MW),13.811639999999898,0.0
+max P below Pmin (MW),4.4909000000000106,0.0

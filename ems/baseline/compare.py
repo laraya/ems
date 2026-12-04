@@ -46,6 +46,43 @@ def _color(name: str, i: int) -> str:
     return ENGINE_COLOR.get(name, PAIR_COLORS[i % len(PAIR_COLORS)])
 
 
+def unit_limits(ds, cfg: BaselineConfig) -> pd.DataFrame:
+    """P and Q limits of every unit as modelled (conventional, hydro, PSH)."""
+    c = ds.case
+    lim = {f"G{g}": (c["gen"][i, 9], c["gen"][i, 8], c["gen"][i, 4], c["gen"][i, 3]) for i, g in enumerate(ds.gen_ids)}
+    for pre, cap in (("H", ds.cap_hydro), ("P", ds.cap_psh)):
+        for i in np.flatnonzero(cap > 0):
+            q = cfg.hydro_q_ratio * cap[i]
+            lim[f"{pre}{ds.bus_ids[i]}"] = (np.nan, np.nan, -q, q)
+    return pd.DataFrame(lim, index=["pmin", "pmax", "qmin", "qmax"]).T
+
+
+def consistency(g: pd.DataFrame, v: pd.DataFrame, lim: pd.DataFrame) -> dict:
+    """Physical consistency of the unit results of one run.
+
+    A unit at Qmax must not see a bus voltage above its set-point (it would
+    then lower its output and regulate again), at Qmin not below it; inside its
+    limits it holds the set-point. Q and P must stay inside the limits."""
+    g = g.join(lim, on="unit_id")
+    vb = v.stack()
+    vb.index.names = ["timestamp", "bus_id"]
+    g = g.merge(vb.rename("v").reset_index().astype({"bus_id": int}), on=["timestamp", "bus_id"], how="left")
+    at_max, at_min = g.q_mvar >= g.qmax - 1e-3, g.q_mvar <= g.qmin + 1e-3
+    wrong = (at_max & (g.v > g.v_set_pu + 1e-4)) | (at_min & (g.v < g.v_set_pu - 1e-4))
+    q_out = (g.q_mvar > g.qmax + 1) | (g.q_mvar < g.qmin - 1)
+    above, below = (g.p_mw - g.pmax).clip(lower=0), (g.pmin - g.p_mw).clip(lower=0)
+    p_out = (above > 1e-3) | (below > 1e-3)
+    return {
+        "unit-hours at a Q limit on the wrong side of V set-point": int(wrong.sum()),
+        "hours with such a unit": int(g.loc[wrong, "timestamp"].nunique()),
+        "max |V - Vset| at a Q limit (wrong side, pu)": float((g.v - g.v_set_pu)[wrong].abs().max()) if wrong.any() else 0.0,
+        "unit-hours with Q outside limits (> 1 Mvar)": int(q_out.sum()),
+        "unit-hours with P outside Pmin / Pmax": int(p_out.sum()),
+        "max P above Pmax (MW)": float(above.max()),
+        "max P below Pmin (MW)": float(below.max()),
+    }
+
+
 def analyse(cfg: BaselineConfig, runs: list[Path]) -> dict:
     d = [load(cfg, p) for p in runs]
     names = [_engine_name(p) for p in runs]
@@ -74,14 +111,19 @@ def analyse(cfg: BaselineConfig, runs: list[Path]) -> dict:
             "mean slack (MW)": float(s[n]["slack_mw"].mean()),
             "median seconds per hour": float(x["summ"]["seconds"].median()),
         }
-    summary = pd.DataFrame(rows).rename_axis("metric").reset_index()
 
-    # --- reactive-limit flags per unit-hour -------------------------------------------
+    # --- reactive-limit flags per unit-hour, and physical consistency ------------------
+    lim = unit_limits(d[0]["ds"], cfg)
     gens = {}
     for n, p in zip(names, runs):
-        g = pd.read_csv(p / "generator_results.csv.gz", usecols=["timestamp", "unit_id", "q_mvar", "q_limited"],
+        g = pd.read_csv(p / "generator_results.csv.gz",
+                        usecols=["timestamp", "unit_id", "bus_id", "p_mw", "q_mvar", "v_set_pu", "q_limited"],
                         parse_dates=["timestamp"])
-        gens[n] = g[g.timestamp.isin(idx)].set_index(["timestamp", "unit_id"])
+        g = g[g.timestamp.isin(idx)]
+        rows[n].update(consistency(g, v[n], lim))
+        gens[n] = g.set_index(["timestamp", "unit_id"])[["q_mvar", "q_limited"]]
+    summary = pd.DataFrame(rows).rename_axis("metric").reset_index()
+
 
     # --- per pair -----------------------------------------------------------------------
     pairs, dv = [], {}

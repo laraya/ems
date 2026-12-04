@@ -10,3 +10,10 @@ losses (GWh),6296.42050911,6296.88738884,6296.30368539
 Q-limited unit-hours,84459.0,84313.0,84455.0
 mean slack (MW),17.579894419137005,17.662169212544352,17.566524318415933
 median seconds per hour,0.10472,0.038985,0.066705
+unit-hours at a Q limit on the wrong side of V set-point,0.0,0.0,0.0
+hours with such a unit,0.0,0.0,0.0
+"max |V - Vset| at a Q limit (wrong side, pu)",0.0,0.0,0.0
+unit-hours with Q outside limits (> 1 Mvar),0.0,0.0,0.0
+unit-hours with P outside Pmin / Pmax,1.0,0.0,0.0
+max P above Pmax (MW),0.0,0.0,0.0009999999999763531
+max P below Pmin (MW),2.0734800000000035,0.0,0.0009699999999988052

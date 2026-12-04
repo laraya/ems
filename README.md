@@ -16,6 +16,9 @@ python -m ems.baseline --config configs/baseline_2025.toml --out results/baselin
 [MATPOWER 8.1](https://matpower.org)(GNU Octave)로도 돌려 비교했다. 세 엔진 모두 위반 모선 15개가 같고,
 MATPOWER와 pandapower는 위반 판정까지 완전히 일치한다:
 [docs/baseline_engine_compare.md](docs/baseline_engine_compare.md).
+이때 pandapower와 MATPOWER에는 무효전력 한계 되돌림 등의 외부 루프를 넣었다. 보정 없이 각 엔진을 그대로 쓰면
+pandapower와 MATPOWER는 위반 2,671 h, 모선 27개로 과대 평가하고, OpenLoadFlow만 1,468 h, 15개를 낸다:
+[docs/baseline_native_compare.md](docs/baseline_native_compare.md).
 
 ## Voltage Schedule Control (VSC)
 
