@@ -57,6 +57,9 @@ MATPOWER 기본 `runpf`(`pf.enforce_q_lims = 1`)는 다음 규칙을 따른다.
 3. 다시 계산한다. 한계를 넘은 발전기가 없을 때까지 반복한다.
 4. **한 번 PQ로 바꾼 발전기는 다시 PV로 되돌리지 않는다.**
 
+옵션의 자세한 동작과 연속 조류계산용 `cpf.enforce_q_lims`와의 차이는
+[MATPOWER의 무효전력 한계 옵션](matpower_enforce_q_lims.md)에 정리했다.
+
 `q_rounds.py`가 이 과정을 라운드마다 한 번씩 계산해 중간 결과를 남긴다. 마지막 라운드는 `runpf`의 결과와
 10⁻¹⁵ pu 이내로 같다. MATPOWER 내부를 그대로 재현한 것이다.
 

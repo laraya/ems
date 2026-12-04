@@ -21,6 +21,7 @@ pandapower와 MATPOWER는 위반 2,671 h, 모선 27개로 과대 평가하고, O
 [docs/baseline_native_compare.md](docs/baseline_native_compare.md).
 과대 평가가 생기는 과정을 한 시간(2025-06-09 19시)에 대해 라운드별로 따라간 예:
 [docs/fake_overvoltage_example.md](docs/fake_overvoltage_example.md).
+MATPOWER의 `pf.enforce_q_lims`, `cpf.enforce_q_lims` 옵션 설명: [docs/matpower_enforce_q_lims.md](docs/matpower_enforce_q_lims.md).
 
 baseline에서 위반이 가장 작은 시간(2025-12-22 14시, 신안 1.05011 pu)은 OPF 없이 조상설비만 조작해도 해소된다.
 모든 조합을 조류계산으로 확인한 결과, 영암 리액터 1대 투입이 최소 조작이다:
