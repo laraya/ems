@@ -149,6 +149,9 @@ pandapower의 분산 슬랙은 가중치로 나누기만 하고 P 한계를 보�
 baseline 결과(위반 1,469 h, 모선 15개)는 보정한 pandapower의 결과다. 보정 없이 그대로 쓴 OLF도 같은 결과를 낸다.
 pandapower와 MATPOWER를 그대로 쓴 결과(2,671 h, 27개)는 무효전력 한계 처리의 한계 때문에 과대 평가된 값이다.
 
+조상설비만으로 위반을 해소하는 계산([연간 적용](shunt_relief_year.md))도 보정한 MATPOWER 엔진(1,469 h)을 썼다.
+여기의 MATPOWER 그대로 결과(2,671 h)는 쓰지 않았다.
+
 ## 7. 실행
 
 ```bash
