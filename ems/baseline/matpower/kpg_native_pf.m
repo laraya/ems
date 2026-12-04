@@ -28,7 +28,16 @@ else
 end
 mpopt = mpoption('verbose', 0, 'out.all', 0, 'pf.alg', 'NR', 'pf.tol', opt.tol, ...
                  'pf.nr.max_it', opt.max_it, 'pf.enforce_q_lims', opt.enforce_q);
-res = runpf(mpc, mpopt);
+r.n_nr_it = 0;
+try
+  res = runpf(mpc, mpopt);
+catch err
+  % e.g. every PV bus converted to PQ by the Q-limit enforcement, so that no
+  % slack candidate is left: MATPOWER 8 raises an error, counted as failed
+  r.success = false;
+  r.error = err.message;
+  return;
+end
 r.success = res.success;
 r.n_nr_it = res.iterations;
 if ~res.success
