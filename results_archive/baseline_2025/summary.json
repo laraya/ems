@@ -33,9 +33,9 @@
   "hours_with_bus_outside_limits": 1477,
   "hours_with_bus_over": 1477,
   "hours_with_bus_under": 0,
-  "bus_hours_outside_limits": 2954,
-  "annual_losses_gwh": 6313.403665098913,
+  "bus_hours_outside_limits": 2956,
+  "annual_losses_gwh": 6313.377906847607,
   "hours_with_q_limited_units": 8746,
   "hours_with_units_p_outside_limits": 24,
-  "runtime_seconds": 241.7
+  "runtime_seconds": 279.4
 }

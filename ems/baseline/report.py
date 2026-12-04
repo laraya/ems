@@ -24,7 +24,7 @@ import pandas as pd
 from ems.vsc.dataset import KPGDataset
 
 from .config import BaselineConfig
-from .network import criterion_limits
+from .config import criterion_limits
 
 # chart tokens (dataviz reference palette, light mode)
 INK, INK2, GRID, AXIS = "#191919", "#666666", "#e7e7e7", "#c2c2c2"

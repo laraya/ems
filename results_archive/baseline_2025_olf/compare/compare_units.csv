@@ -1,0 +1,10 @@
+﻿metric,value
+unit-hours in both runs,937110.0
+unit-hours only in pandapower,0.0
+unit-hours only in OpenLoadFlow,0.0
+Q-limited in both,84213.0
+Q-limited only in pandapower,246.0
+Q-limited only in OpenLoadFlow,69.0
+agreement (%),99.9663860165829
+mean |dQ| (Mvar),0.16136337696748515
+p99 |dQ| (Mvar),1.2723690999999953

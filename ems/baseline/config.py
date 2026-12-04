@@ -6,6 +6,8 @@ import tomllib
 from dataclasses import dataclass, field, fields
 from pathlib import Path
 
+import numpy as np
+
 
 @dataclass
 class Limits:
@@ -38,7 +40,10 @@ class BaselineConfig:
     hvdc_q_mode: str = "case"
     loss_factor: float = 0.012  # loss allowance added to the economic-dispatch demand
 
-    # --- load flow (pandapower) ---------------------------------------------
+    # --- load flow -------------------------------------------------------------
+    # "pandapower" (ems.baseline.network) or "openloadflow" (PowSyBl OpenLoadFlow
+    # through pypowsybl, ems.baseline.olf)
+    engine: str = "pandapower"
     enforce_q_lims: bool = True
     # Distribute the slack over the committed conventional units in proportion
     # to Pmax (OpenLoadFlow PROPORTIONAL_TO_GENERATION_P_MAX in ems.openreac).
@@ -49,13 +54,13 @@ class BaselineConfig:
     workers: int = 4
 
     @classmethod
-    def from_toml(cls, path: str | Path, **overrides) -> "BaselineConfig":
+    def from_toml(cls, path: str | Path, **overrides) -> BaselineConfig:
         with open(path, "rb") as fh:
             raw = tomllib.load(fh)
         return cls.from_dict({**raw, **overrides})
 
     @classmethod
-    def from_dict(cls, raw: dict) -> "BaselineConfig":
+    def from_dict(cls, raw: dict) -> BaselineConfig:
         known = {f.name for f in fields(cls)}
         unknown = set(raw) - known
         if unknown:
@@ -69,8 +74,24 @@ class BaselineConfig:
             }
         if kw.get("hvdc_q_mode", "case") not in ("case", "zero", "pv"):
             raise ValueError("hvdc_q_mode must be 'case', 'zero' or 'pv'")
+        if kw.get("engine", "pandapower") not in ("pandapower", "openloadflow"):
+            raise ValueError("engine must be 'pandapower' or 'openloadflow'")
         return cls(**kw)
 
     @property
     def year_root(self) -> Path:
         return Path(self.data_root) / f"kpg193_v2_0_0_{self.year}"
+
+
+def criterion_limits(ds, cfg: BaselineConfig) -> tuple[np.ndarray, np.ndarray]:
+    """Per-bus (vmin, vmax) of the violation criterion, in case bus order."""
+    kv = ds.nominal_kv()
+    vmin = np.full(ds.n_bus, np.nan)
+    vmax = np.full(ds.n_bus, np.nan)
+    for level, lim in cfg.voltage_limits.items():
+        sel = kv == level
+        vmin[sel], vmax[sel] = lim.vmin, lim.vmax
+    if np.isnan(vmin).any():
+        missing = sorted(set(kv[np.isnan(vmin)].tolist()))
+        raise ValueError(f"no voltage_limits for nominal voltage(s) {missing} kV")
+    return vmin, vmax
