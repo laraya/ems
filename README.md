@@ -25,6 +25,8 @@ baseline에서 위반이 가장 작은 시간(2025-12-22 14시, 신안 1.05011 p
 [docs/shunt_relief.md](docs/shunt_relief.md).
 위반이 가장 큰 시간(2025-05-04 8시, 13개 모선, MATPOWER)은 조상설비 조합 7,630가지 어느 것으로도 다 해소되지 않는다.
 영암 리액터가 최선이지만 신안·평택 2개 모선이 남는다: [docs/shunt_relief_max.md](docs/shunt_relief_max.md).
+위반이 있는 1,469 h 전체에 적용하면(MATPOWER) 935 h(64 %)가 영암 리액터 1대로 해소되고, 534 h는 해소되지 않는다.
+미해소 534 h 중 530 h는 근처에 조작할 설비가 없는 평택 때문이다: [docs/shunt_relief_year.md](docs/shunt_relief_year.md).
 
 ## Voltage Schedule Control (VSC)
 

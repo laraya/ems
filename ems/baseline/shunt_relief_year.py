@@ -162,8 +162,24 @@ def run(cfg: BaselineConfig, baseline: Path, out: Path, validate: int = 0, only_
     return summary
 
 
+PYEONGTAEK = 51
+
+
+def _cause(r) -> str:
+    """Why an hour stays violated: the buses left after the best operation."""
+    if r.status == "resolved":
+        return "resolved"
+    if r.status != "unresolved":
+        return r.status
+    left = {int(b) for b in str(r.get("best_partial_buses") if pd.notna(r.get("best_partial_buses"))
+                                else r.buses_base).split()}
+    return "unresolved_pyeongtaek" if PYEONGTAEK in left else "unresolved_other"
+
+
 def summarise(cfg: BaselineConfig, kd, hours: pd.DataFrame, out: Path, secs: float, val: pd.DataFrame) -> dict:
     meta = kd.bus_meta
+    hours["cause"] = hours.apply(_cause, axis=1)
+    hours.to_csv(out / "hours.csv", index=False, encoding="utf-8-sig")
     st = hours.status.value_counts().to_dict()
     res = hours[hours.status == "resolved"]
     un = hours[hours.status == "unresolved"]
@@ -192,7 +208,7 @@ def summarise(cfg: BaselineConfig, kd, hours: pd.DataFrame, out: Path, secs: flo
     buses.to_csv(out / "buses.csv", index=False, encoding="utf-8-sig")
 
     dev = res.devices.str.split().explode().value_counts().rename_axis("bus_id").reset_index(name="hours_used")
-    dev["bus_id"] = dev.bus_id.astype(int)
+    dev["bus_id"] = dev.bus_id.astype(float).astype(int)
     dev["device"] = [f"{meta.at[b, 'name_Korean']}({b})" for b in dev.bus_id]
     ops = res.operation.value_counts().rename_axis("operation").reset_index(name="hours")
     ops.to_csv(out / "operations.csv", index=False, encoding="utf-8-sig")
@@ -200,12 +216,13 @@ def summarise(cfg: BaselineConfig, kd, hours: pd.DataFrame, out: Path, secs: flo
         name="hours")
     pops.to_csv(out / "partial_operations.csv", index=False, encoding="utf-8-sig")
 
-    m = hours.assign(month=pd.to_datetime(hours.timestamp).dt.month).groupby(["month", "status"]).size().unstack(
+    m = hours.assign(month=pd.to_datetime(hours.timestamp).dt.month).groupby(["month", "cause"]).size().unstack(
         fill_value=0)
     m.to_csv(out / "monthly.csv", encoding="utf-8-sig")
 
     summary = {
         "engine": cfg.engine, "year": cfg.year, "hours_searched": len(hours), "status": st,
+        "cause": hours.cause.value_counts().to_dict(),
         "resolved_by_n_ops": res.n_ops.value_counts().sort_index().to_dict(),
         "violation_hours_base": int((hours.n_viol_base > 0).sum()),
         "violation_hours_after": int((hours.n_viol_after > 0).sum()),
@@ -227,27 +244,40 @@ def summarise(cfg: BaselineConfig, kd, hours: pd.DataFrame, out: Path, secs: flo
 
 
 # ---------------------------------------------------------------------------
-RESOLVED, UNRESOLVED = "#257de0", "#f47230"  # categorical slots 1, 2
+CAUSES = {  # categorical slots 1, 2, 4
+    "resolved": ("#257de0", "조상설비만으로 해소"),
+    "unresolved_pyeongtaek": ("#f47230", "해소 안 됨 — 평택(51) 남음"),
+    "unresolved_other": ("#f2a600", "해소 안 됨 — 그 밖 (신안 등)"),
+}
+
+
+def _stack(ax, index, table: pd.DataFrame, total_labels: bool = True) -> None:
+    from .report import INK2
+
+    bottom = np.zeros(len(index))
+    for key, (col, lab) in CAUSES.items():
+        v = table.get(key, pd.Series(0, index=table.index)).reindex(index, fill_value=0).to_numpy()
+        n = int(v.sum())
+        if not n:
+            continue
+        ax.bar(index, v, bottom=bottom, width=0.72, color=col, label=f"{lab} ({n:,} h)", zorder=2,
+               edgecolor="white", linewidth=1)
+        bottom += v
+    ax.set_ylim(0, bottom.max() * 1.12)
+    if total_labels:
+        for x, t in zip(index, bottom):
+            if t:
+                ax.text(x, t, f"{int(t)}", ha="center", va="bottom", fontsize=8, color=INK2)
 
 
 def figures(hours: pd.DataFrame, buses: pd.DataFrame, dev: pd.DataFrame, monthly: pd.DataFrame, out: Path) -> None:
     from .report import INK2, _style
 
     plt = _style()
-    n_res = int((hours.status == "resolved").sum())
-    n_un = int((hours.status == "unresolved").sum())
 
-    # 1. month: resolved / unresolved hours
-    fig, ax = plt.subplots(figsize=(9, 3.8))
-    mo = monthly.reindex(range(1, 13), fill_value=0)
-    r = mo.get("resolved", pd.Series(0, index=mo.index))
-    u = mo.get("unresolved", pd.Series(0, index=mo.index))
-    ax.bar(mo.index, r, width=0.7, color=RESOLVED, label=f"조상설비만으로 해소 ({n_res:,} h)", zorder=2)
-    ax.bar(mo.index, u, width=0.7, bottom=r, color=UNRESOLVED, label=f"해소 안 됨, baseline 유지 ({n_un:,} h)",
-           zorder=2, edgecolor="white", linewidth=1)
-    for x, (a, b) in enumerate(zip(r, u), 1):
-        if a + b:
-            ax.text(x, a + b, f"{a + b}", ha="center", va="bottom", fontsize=8.5, color=INK2)
+    # 1. month
+    fig, ax = plt.subplots(figsize=(9, 3.9))
+    _stack(ax, np.arange(1, 13), monthly)
     ax.set_xticks(range(1, 13), [f"{k}월" for k in range(1, 13)])
     ax.set_ylabel("위반이 있는 시간 (h)")
     ax.grid(axis="y")
@@ -257,12 +287,26 @@ def figures(hours: pd.DataFrame, buses: pd.DataFrame, dev: pd.DataFrame, monthly
     fig.savefig(out / "fig_monthly.png", dpi=150)
     plt.close(fig)
 
-    # 2. bus: violation hours before / after
+    # 2. hour of day
+    hod = hours.assign(h=pd.to_datetime(hours.timestamp).dt.hour).groupby(["h", "cause"]).size().unstack(fill_value=0)
+    fig, ax = plt.subplots(figsize=(9, 3.9))
+    _stack(ax, np.arange(24), hod)
+    ax.set_xticks(range(24), [f"{k}" for k in range(24)])
+    ax.set_xlabel("시각 (시)")
+    ax.set_ylabel("위반이 있는 시간 (h)")
+    ax.grid(axis="y")
+    ax.legend(loc="upper right", frameon=False, fontsize=8.5)
+    ax.set_title("시각별 위반 시간 — 낮(전남 서남부)은 해소, 밤·새벽(평택)은 해소 안 됨")
+    fig.tight_layout()
+    fig.savefig(out / "fig_hour_of_day.png", dpi=150)
+    plt.close(fig)
+
+    # 3. bus: violation hours before / after
     b = buses.iloc[::-1]
     fig, ax = plt.subplots(figsize=(8.6, 0.36 * len(b) + 1.4))
     y = np.arange(len(b))
     ax.barh(y + 0.19, b.violation_hours_base, height=0.36, color="#a8a8a8", label="baseline", zorder=2)
-    ax.barh(y - 0.19, b.violation_hours_after, height=0.36, color=UNRESOLVED,
+    ax.barh(y - 0.19, b.violation_hours_after, height=0.36, color="#f47230",
             label="조상설비 조작 후 (해소 안 된 시간은 baseline 유지)", zorder=2)
     for yy, v0, v1 in zip(y, b.violation_hours_base, b.violation_hours_after):
         ax.text(v0, yy + 0.19, f" {v0:,}", va="center", fontsize=8, color=INK2)
@@ -276,27 +320,11 @@ def figures(hours: pd.DataFrame, buses: pd.DataFrame, dev: pd.DataFrame, monthly
     fig.savefig(out / "fig_buses.png", dpi=150)
     plt.close(fig)
 
-    # 3. how large the violation was: resolved / unresolved by the baseline maximum voltage
-    fig, ax = plt.subplots(figsize=(9, 3.8))
-    bins = np.arange(1.0500, hours.vmax_base.max() + 0.0005, 0.0005)
-    res = hours[hours.status == "resolved"].vmax_base
-    un = hours[hours.status == "unresolved"].vmax_base
-    ax.hist([res, un], bins=bins, stacked=True, color=[RESOLVED, UNRESOLVED], edgecolor="white", linewidth=0.8,
-            label=["조상설비만으로 해소", "해소 안 됨"], zorder=2)
-    ax.set_xlabel("baseline 최고 전압 (pu)")
-    ax.set_ylabel("시간 (h)")
-    ax.grid(axis="y")
-    ax.legend(loc="upper right", frameon=False, fontsize=8.5)
-    ax.set_title("위반 크기별 — baseline 최고 전압이 높을수록 해소가 어렵다")
-    fig.tight_layout()
-    fig.savefig(out / "fig_vmax.png", dpi=150)
-    plt.close(fig)
-
-    # 4. devices used in the solutions
-    if len(dev):
+    # 4. devices used in the solutions (only when more than one)
+    if len(dev) > 1:
         d = dev.iloc[::-1]
         fig, ax = plt.subplots(figsize=(7, 0.4 * len(d) + 1.3))
-        ax.barh(np.arange(len(d)), d.hours_used, color=RESOLVED, height=0.6, zorder=2)
+        ax.barh(np.arange(len(d)), d.hours_used, color="#257de0", height=0.6, zorder=2)
         for yy, v in enumerate(d.hours_used):
             ax.text(v, yy, f" {v:,} h", va="center", fontsize=8.5, color=INK2)
         ax.set_yticks(np.arange(len(d)), d.device)
@@ -316,11 +344,22 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--out", default="results/shunt_relief_year")
     ap.add_argument("--workers", type=int, default=None)
     ap.add_argument("--days", default="", help="only these days, e.g. 124,356 (test runs)")
+    ap.add_argument("--summarise-only", action="store_true",
+                    help="rebuild tables and figures from hours.csv (and validation_pair_search.csv) in --out")
     ap.add_argument("--validate", type=int, default=0, help="unresolved hours re-checked by the exhaustive pair search")
     a = ap.parse_args(argv)
     cfg = BaselineConfig.from_toml(a.config)
     if a.workers:
         cfg.workers = a.workers
+    if a.summarise_only:
+        out = Path(a.out)
+        hours = pd.read_csv(out / "hours.csv", parse_dates=["timestamp"],
+                            dtype={"buses_base": str, "best_partial_buses": str, "devices": str})
+        vp = out / "validation_pair_search.csv"
+        val = pd.read_csv(vp) if vp.exists() else pd.DataFrame()
+        prev = json.loads((out / "summary.json").read_text()) if (out / "summary.json").exists() else {}
+        summarise(cfg, KPGDataset(cfg.year_root, cfg.year), hours, out, prev.get("seconds", np.nan), val)
+        return
     days = [int(x) for x in a.days.split(",") if x]
     run(cfg, Path(a.baseline), Path(a.out), a.validate, days or None)
 
