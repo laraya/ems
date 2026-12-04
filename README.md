@@ -23,6 +23,8 @@ pandapower와 MATPOWER는 위반 2,671 h, 모선 27개로 과대 평가하고, O
 baseline에서 위반이 가장 작은 시간(2025-12-22 14시, 신안 1.05011 pu)은 OPF 없이 조상설비만 조작해도 해소된다.
 모든 조합을 조류계산으로 확인한 결과, 영암 리액터 1대 투입이 최소 조작이다:
 [docs/shunt_relief.md](docs/shunt_relief.md).
+위반이 가장 큰 시간(2025-05-04 8시, 13개 모선, MATPOWER)은 조상설비 조합 7,630가지 어느 것으로도 다 해소되지 않는다.
+영암 리액터가 최선이지만 신안·평택 2개 모선이 남는다: [docs/shunt_relief_max.md](docs/shunt_relief_max.md).
 
 ## Voltage Schedule Control (VSC)
 

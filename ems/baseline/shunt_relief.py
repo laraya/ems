@@ -170,12 +170,18 @@ class ShuntRelief:
                         continue
                     if c.n_viol == 0:
                         sols.append(c)
-                    if best is None or (c.sum_excess, c.dq_mvar) < (best.sum_excess, best.dq_mvar):
+                    if best is None or self._rank(c) < self._rank(best):
                         best = c
             if sols:
                 sols.sort(key=lambda c: (c.dq_mvar, c.vmax))
                 return n, sols, n_eval, None
         return 0, [], n_eval, best
+
+    @staticmethod
+    def _rank(c: Candidate) -> tuple:
+        # remaining excess (rounded: devices at generator-held buses change it by ~1e-15 only),
+        # then fewer devices, then less Mvar
+        return round(c.sum_excess, 9), len(c.ops), c.dq_mvar
 
     def describe(self, ops) -> str:
         return ", ".join(f"{self.dev_name[k]} {self.dev[k].steps[0]:g}→{self.dev[k].steps[s]:g} Mvar" for k, s in ops)
@@ -361,7 +367,8 @@ def figures(sr: ShuntRelief, base: Candidate, after: Candidate | None, caps_max:
         ax.scatter([after.vm[i] for i in order], y, s=50, color=AFTER_COLOR, edgecolor="white", lw=1, zorder=4,
                    label=lab_after)
         ax.axvline(vlim + tol, color=INK2, lw=1, ls="--")
-        ax.text(vlim + tol, len(order) - 0.4, " 기준", color=INK2, fontsize=8.5, va="bottom")
+        ax.set_ylim(-0.6, len(order) - 0.1)
+        ax.text(vlim + tol, len(order) - 0.45, f" 기준 {vlim:g} pu", color=INK2, fontsize=8.5, va="center")
         ax.set_yticks(y, [f"{name_of.get(ds.bus_ids[i], '')}({ds.bus_ids[i]}) {int(ds.case['bus'][i, 9])}kV"
                           for i in order])
         ax.set_xlabel("전압 (pu)")
@@ -396,24 +403,41 @@ def figures(sr: ShuntRelief, base: Candidate, after: Candidate | None, caps_max:
             k = next((k for k, d in enumerate(sr.dev) if d.bus_id == b), None)
             if k is not None:
                 real = min(sr.dev[k].steps)
-                ax.axvspan(real, 0, color="#f2f2f2", zorder=0)
-                ax.text(real / 2, ax.get_ylim()[1], "실제 설비 범위", ha="center", va="top", fontsize=8.5, color=INK2)
+                ax.axvline(real, color="#c2c2c2", lw=1, zorder=0)
+                ax.text(real, ax.get_ylim()[0], f" 실제 설비 {real:g} Mvar", ha="left", va="bottom", fontsize=8.5,
+                        color=INK2)
+            for i, col in hcol.items():  # reactor size at which the bus drops below the criterion
+                x = crossing(m, vm[:, i], vlim + tol)
+                if x is not None and x != 0:
+                    ax.plot([x], [vlim + tol], "o", ms=7, color=col, mec="white", mew=1.2, zorder=4)
+                    ax.annotate(f"{x:.0f} Mvar", (x, vlim + tol), xytext=(4, -12), textcoords="offset points",
+                                fontsize=8.5, color=INK2)
             clear = np.flatnonzero(nv == 0)
             if len(clear):
-                ax.axvline(m[clear[0]], color=INK2, lw=0.8, ls=":")
-                ax.text(m[clear[0]], vlim + tol, f" 위반 0: {m[clear[0]]:g} Mvar", fontsize=8.5, color=INK2,
-                        va="top", ha="left")
+                ax.text(0.02, 0.03, f"모든 위반 해소: {m[clear[0]]:g} Mvar", transform=ax.transAxes, fontsize=8.5,
+                        color=INK2)
             ax.invert_xaxis()
             ax.set_xlabel(f"{name_of.get(b, '')}({b})에 추가하는 리액터 (Mvar, 가상)")
             ax.set_ylabel("전압 (pu)")
             ax.set_title(f"가상: {name_of.get(b, '')}({b}) 리액터 용량을 키우면")
             ax.grid(axis="y")
-            ax.legend(loc="upper right", fontsize=8, frameon=False)
+            ax.legend(loc="upper right", fontsize=8, frameon=True, facecolor="white", edgecolor="none", framealpha=0.9)
         fig.suptitle(f"{sr.label} — 데이터에 없는 리액터 용량 (민감도 확인용, 25 Mvar 간격)", x=0.01, ha="left",
                      fontsize=10.5, fontweight="bold")
         fig.tight_layout(rect=(0, 0, 1, 0.93))
         fig.savefig(out / "fig_hypothetical.png", dpi=150)
         plt.close(fig)
+
+
+def crossing(x: np.ndarray, y: np.ndarray, level: float) -> float | None:
+    """First x where y falls to ``level`` (linear interpolation), None if it never does."""
+    below = np.flatnonzero(y <= level)
+    if not len(below):
+        return None
+    j = below[0]
+    if j == 0:
+        return float(x[0])
+    return float(x[j - 1] + (level - y[j - 1]) * (x[j] - x[j - 1]) / (y[j] - y[j - 1]))
 
 
 if __name__ == "__main__":
