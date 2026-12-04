@@ -1,0 +1,33 @@
+{
+ "timestamp": "2025-06-09 19:00",
+ "day": 160,
+ "hour": 20,
+ "n_rounds": 3,
+ "start": "results",
+ "n_converted": {
+  "1": 20,
+  "2": 1,
+  "3": 0
+ },
+ "replay_vs_runpf_max_dv_pu": 1.1102230246251565e-15,
+ "n_q_limited_runpf": 21,
+ "n_q_limited_corrected": 18,
+ "runpf_limited_voltage_wrong_side": [
+  "G144",
+  "G145",
+  "G146",
+  "G148"
+ ],
+ "buses_over_runpf": [
+  133,
+  134,
+  137
+ ],
+ "buses_over_corrected": [],
+ "watch": [
+  133,
+  134,
+  137
+ ],
+ "seconds": 8.3
+}
