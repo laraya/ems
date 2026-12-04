@@ -225,3 +225,19 @@ def test_shunt_relief_matpower_largest_violation():
     sr.evaluate_q({}, {51: -300.0})
     again = sr.evaluate(())
     assert np.abs(again.vm - base.vm).max() < 1e-8
+
+
+@needs_data
+def test_shunt_relief_solve_hour():
+    """Per-hour search of the year run: the smallest violation is cleared by the
+    Yeongam reactor alone (pandapower engine)."""
+    from ems.baseline.shunt_relief import ShuntRelief
+
+    sr = ShuntRelief(BaselineConfig(data_root=ROOT))
+    sr.reproduce(356, 15)
+    r = sr.solve_hour()
+    assert r["base"].n_viol == 1 and len(r["solutions"]) == 1
+    (k, _), = r["solutions"][0].ops
+    assert sr.dev[k].bus_id == 136
+    sr.restore_base()
+    assert np.abs(sr.evaluate(()).vm - r["base"].vm).max() < 1e-8
