@@ -183,3 +183,45 @@ def test_native_engines_single_slack():
     assert abs(ra["slack_mw"] - rb["slack_mw"]) < 1e-3
     with pytest.raises(ValueError):
         MatpowerModel(ds, BaselineConfig(data_root=ROOT, native=True, distributed_slack=True))
+
+
+@needs_data
+def test_shunt_relief_one_hour():
+    """2025-12-22 14:00, the smallest baseline violation (Sinan 139 at 1.05011
+    pu): switching in the Yeongam reactor alone clears it."""
+    from ems.baseline.shunt_relief import ShuntRelief
+
+    sr = ShuntRelief(BaselineConfig(data_root=ROOT))
+    sr.reproduce(356, 15)
+    base = sr.evaluate(())
+    assert base.n_viol == 1 and sr.ds.bus_ids[np.argmax(base.vm)] == 139
+    n, sols, _, _ = sr.search(max_ops=1)
+    assert n == 1 and len(sols) == 1
+    (k, s), = sols[0].ops
+    assert sr.dev[k].bus_id == 136 and sr.dev[k].steps[s] == -200
+
+
+@needs_data
+def test_shunt_relief_matpower_largest_violation():
+    """2025-05-04 08:00, the largest baseline violation (13 buses, MATPOWER
+    engine): the Yeongam reactor leaves Sinan and Pyeongtaek; a hypothetical
+    shunt is cleared again by the next call."""
+    pytest.importorskip("oct2py")
+    pytest.importorskip("matpower")
+    import shutil
+
+    if not shutil.which("octave-cli") and not shutil.which("octave"):
+        pytest.skip("GNU Octave not installed")
+    from ems.baseline.shunt_relief import ShuntRelief
+
+    sr = ShuntRelief(BaselineConfig(data_root=ROOT, engine="matpower"))
+    sr.reproduce(124, 9)
+    base = sr.evaluate(())
+    assert base.n_viol == 13
+    k = next(k for k, d in enumerate(sr.dev) if d.bus_id == 136)
+    c = sr.evaluate(((k, 1),))
+    left = {int(sr.ds.bus_ids[i]) for i in np.flatnonzero(c.vm > sr.vmax + 1e-4)}
+    assert left == {51, 139}
+    sr.evaluate_q({}, {51: -300.0})
+    again = sr.evaluate(())
+    assert np.abs(again.vm - base.vm).max() < 1e-8

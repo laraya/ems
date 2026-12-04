@@ -15,6 +15,8 @@
 | `baseline_2025_engines/` | 세 엔진 비교 표·그래프 — `docs/baseline_engine_compare.md` | `python -m ems.baseline.compare --runs ...` |
 | `native_2025/{pandapower,olf,matpower,pandapower_dslack}/` | 보정 없이 **각 엔진 그대로** (단일 슬랙, `native = true`; `_dslack`은 pandapower 내장 분산 슬랙). 발전기 결과 포함 | `configs/native/native_2025_*.toml` |
 | `native_2025/compare_{single,dslack}/` | 엔진 그대로 비교 표·그래프 — `docs/baseline_native_compare.md`. OLF 분산 슬랙은 `baseline_2025_olf/`와 같음 | `python -m ems.baseline.compare --runs ...` |
+| `shunt_relief_2025-12-22_14/` | baseline 위반 최소 시간(2025-12-22 14시)을 조상설비 조작만으로 해소 — 최소 조작 대수 탐색, `docs/shunt_relief.md` | `python -m ems.baseline.shunt_relief --timestamp "2025-12-22 14:00"` |
+| `shunt_relief_2025-05-04_08_matpower/` | baseline 위반 최대 시간(2025-05-04 8시)의 조상설비 단계별 조작, 최소 조작 탐색(3대까지), 가상 리액터 민감도 (MATPOWER) — `docs/shunt_relief_max.md` | `python -m ems.baseline.shunt_relief --config configs/baseline_2025_matpower.toml --timestamp "2025-05-04 08:00" --hypothetical 136:-800 --hypothetical 51:-400` |
 | `baseline_2025_hvdc_pv/` | 같은 계산, HVDC 단자가 케이스 전압 설정값을 유지(민감도). 발전기 결과는 생략 | `configs/baseline_2025_hvdc_pv.toml` |
 
 | 파일 | 내용 |
