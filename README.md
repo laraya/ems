@@ -1,6 +1,17 @@
 # ems
 Power System Energy Management System
 
+## 조작 없음 기준(baseline) 조류계산 — pandapower
+
+전압제어 없이(케이스 발전기 전압, 개폐형 조상설비 개방) 2025년 8,760시간 조류계산을 pandapower로 돌리고,
+0.95–1.05 pu를 벗어나는 모선과 구간을 표·그래프로 정리한다. 결과와 해석은
+[docs/baseline_pandapower.md](docs/baseline_pandapower.md) 참고.
+
+```bash
+pip install -e ".[baseline,test]"
+python -m ems.baseline --config configs/baseline_2025.toml --out results/baseline_2025 --report
+```
+
 ## Voltage Schedule Control (VSC)
 
 [KPG 193](https://github.com/agm-center/kpg-193) 합성 한국 전력계통(2025년 데이터)을 대상으로,
