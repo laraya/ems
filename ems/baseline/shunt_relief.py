@@ -97,12 +97,24 @@ class ShuntRelief:
             warm = ok
         if not ok:
             raise RuntimeError(f"base load flow failed (day {day}, hour {hour})")
+        self.capture_base(info)
+        return info
+
+    def capture_base(self, info: dict) -> None:
+        """Keep the solved base state of the current hour (warm start of every candidate)."""
         self.info = info
         if self.cfg.engine == "pandapower":
             self.base_res = self.m.net.res_bus[["vm_pu", "va_degree"]].copy()
         else:
             self.base_V = self.m.V.copy()
-        return info
+
+    def restore_base(self) -> None:
+        """Back to the base shunt state and base solution (warm start of the next hour)."""
+        self.set_q({})
+        if self.cfg.engine == "pandapower":
+            self.m.net.res_bus.loc[:, ["vm_pu", "va_degree"]] = self.base_res.to_numpy()
+        else:
+            self.m.V = self.base_V.copy()
 
     def set_q(self, q: dict[int, float]) -> None:
         """Rated Mvar (at 1 pu, + capacitive) of each switched shunt; missing devices at step 0."""
@@ -176,6 +188,53 @@ class ShuntRelief:
                 sols.sort(key=lambda c: (c.dq_mvar, c.vmax))
                 return n, sols, n_eval, None
         return 0, [], n_eval, best
+
+    def solve_hour(self, max_ops: int | None = None) -> dict:
+        """Fewest operated devices clearing every violation of the current hour.
+
+        1. every single step change (all devices, all steps);
+        2. if none clears: combinations of the step changes that reduce the
+           violation on their own (sum of the excess), one step per device,
+           2, 3, ... devices (up to ``max_ops``).
+        A step change that does not reduce the violation alone (capacitors
+        switched in against an overvoltage, a shunt at a bus whose voltage a
+        generator holds) is not combined; the exhaustive searches of the
+        documented hours confirm that this loses no solution.
+
+        Returns base, the solutions with the fewest devices (empty when none),
+        the best partial candidate and the number of load flows."""
+        base = self.evaluate(())
+        out = {"base": base, "solutions": [], "best": None, "n_load_flows": 1, "n_helpful": 0}
+        if not base.converged or base.n_viol == 0:
+            return out
+        singles = [self.evaluate((o,)) for opt in self.options() for o in opt]
+        out["n_load_flows"] += len(singles)
+        tried = [c for c in singles if c.converged]
+        sols = [c for c in tried if c.n_viol == 0]
+        helpful = [c for c in tried if c.sum_excess < base.sum_excess - 1e-9]
+        out["n_helpful"] = len(helpful)
+        by_dev: dict[int, list] = {}
+        for c in helpful:
+            by_dev.setdefault(c.ops[0][0], []).append(c.ops[0])
+        n_max = len(by_dev) if max_ops is None else min(max_ops, len(by_dev))
+        n = 2
+        while not sols and n <= n_max:
+            for devs in itertools.combinations(sorted(by_dev), n):
+                for ops in itertools.product(*(by_dev[k] for k in devs)):
+                    c = self.evaluate(ops)
+                    out["n_load_flows"] += 1
+                    if c.converged:
+                        tried.append(c)
+                        if c.n_viol == 0:
+                            sols.append(c)
+            n += 1
+        if sols:
+            n_ops = min(len(c.ops) for c in sols)
+            out["solutions"] = sorted((c for c in sols if len(c.ops) == n_ops), key=lambda c: (c.dq_mvar, c.vmax))
+        elif tried:
+            best = min(tried, key=self._rank)
+            out["best"] = best if best.sum_excess < base.sum_excess - 1e-9 else None
+        return out
 
     @staticmethod
     def _rank(c: Candidate) -> tuple:
