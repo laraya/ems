@@ -41,8 +41,9 @@ class BaselineConfig:
     loss_factor: float = 0.012  # loss allowance added to the economic-dispatch demand
 
     # --- load flow -------------------------------------------------------------
-    # "pandapower" (ems.baseline.network) or "openloadflow" (PowSyBl OpenLoadFlow
-    # through pypowsybl, ems.baseline.olf)
+    # "pandapower" (ems.baseline.network), "openloadflow" (PowSyBl OpenLoadFlow
+    # through pypowsybl, ems.baseline.olf) or "matpower" (MATPOWER 8 in GNU
+    # Octave through oct2py, ems.baseline.mpw)
     engine: str = "pandapower"
     enforce_q_lims: bool = True
     # Distribute the slack over the committed conventional units in proportion
@@ -74,8 +75,8 @@ class BaselineConfig:
             }
         if kw.get("hvdc_q_mode", "case") not in ("case", "zero", "pv"):
             raise ValueError("hvdc_q_mode must be 'case', 'zero' or 'pv'")
-        if kw.get("engine", "pandapower") not in ("pandapower", "openloadflow"):
-            raise ValueError("engine must be 'pandapower' or 'openloadflow'")
+        if kw.get("engine", "pandapower") not in ("pandapower", "openloadflow", "matpower"):
+            raise ValueError("engine must be 'pandapower', 'openloadflow' or 'matpower'")
         return cls(**kw)
 
     @property

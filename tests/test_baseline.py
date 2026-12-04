@@ -131,3 +131,27 @@ def test_openloadflow_matches_pandapower(model):
         qb = set(rb["gens"].name[rb["q_limited"]])
         assert len(qa ^ qb) <= 1
         assert abs(ra["losses_mw"] - rb["losses_mw"]) < 5
+
+
+@needs_data
+def test_matpower_matches_pandapower(model):
+    """MATPOWER 8 (Octave) on the same hour: the KPG case is used as is, the
+    outer loops are the same, so the voltages agree to load-flow tolerance."""
+    pytest.importorskip("oct2py")
+    pytest.importorskip("matpower")
+    import shutil
+
+    if not shutil.which("octave-cli") and not shutil.which("octave"):
+        pytest.skip("GNU Octave not installed")
+    from ems.baseline.mpw import MatpowerModel
+
+    mp = MatpowerModel(model.ds, model.cfg)
+    for day, hour in ((1, 1), (68, 17)):  # 03-09 16:00: reference moves to a bus with two units
+        prof = model.ds.day(day)
+        ia, ib = model.set_hour(prof, hour), mp.set_hour(prof, hour)
+        assert model.run(warm=False)[0] and mp.run(warm=False)[0]
+        ra, rb = model.results(ia), mp.results(ib)
+        assert np.abs(ra["vm"] - rb["vm"]).max() < 5e-4
+        assert set(ra["gens"].name[ra["q_limited"]]) == set(rb["gens"].name[rb["q_limited"]])
+        assert abs(ra["losses_mw"] - rb["losses_mw"]) < 2
+        assert rb["n_units_p_outside_limits"] == 0

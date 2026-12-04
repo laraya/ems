@@ -1,0 +1,23 @@
+# Baseline load flow (no voltage control) - KPG 193 2025, MATPOWER 8.1 (GNU Octave, oct2py)
+# Same inputs and criterion as configs/baseline_2025.toml; only the load-flow engine differs.
+data_root = "data/kpg-193"
+year = 2025
+workers = 4
+engine = "matpower"
+
+hydro_q_ratio = 0.5
+hvdc_q_mode = "case"
+loss_factor = 0.012
+violation_tol_pu = 1e-4
+
+[voltage_limits.154]
+vmin = 0.95
+vmax = 1.05
+
+[voltage_limits.345]
+vmin = 0.95
+vmax = 1.05
+
+[voltage_limits.765]
+vmin = 0.95
+vmax = 1.05
