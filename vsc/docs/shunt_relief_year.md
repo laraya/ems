@@ -15,6 +15,30 @@
 코드는 `ems/baseline/shunt_relief_year.py`(시간별 탐색은 `ShuntRelief.solve_hour`), 결과는
 `results_archive/shunt_relief_year_2025_matpower/`에 있다.
 
+### 대상이 1,469 h인 이유 — [엔진 그대로 비교](baseline_native_compare.md)의 MATPOWER 2,671 h와 다른 점
+
+두 숫자는 같은 MATPOWER 8.1에서 나왔지만, **무효전력 한계를 처리하는 방식이 다른 두 계산**이다.
+
+| | 2,671 h (`baseline_native_compare.md`) | 1,469 h (이 문서의 대상) |
+|---|---|---|
+| 계산 함수 | MATPOWER 기본 `runpf` 그대로 (`kpg_native_pf.m`) | 이 패키지의 MATPOWER 엔진 (`kpg_baseline_pf.m`) |
+| 무효전력 한계 | 한계에 닿은 발전기를 PQ로 바꾸고 **되돌리지 않음** | PQ로 바꾼 뒤, 전압이 설정값 반대쪽으로 넘어가면 **PV로 되돌림** |
+| 슬랙 | 단일 슬랙 (MATPOWER에 분산 슬랙 기능이 없음) | 분산 슬랙, 발전기 P 한계 지킴 |
+| 결과 | `results_archive/native_2025/matpower/` | `results_archive/baseline_2025_matpower/` |
+| 위반 시간 / 위반 모선 | 2,671 h / 27개 | **1,469 h / 15개** |
+
+**2,671 h는 과대 평가된 값이다.** MATPOWER 기본 `runpf`의 `pf.enforce_q_lims`는 한 번 PQ로 바꾼 발전기를 되돌리지 않는다.
+- 그래서 발전기가 무효전력 최대치(Qmax)에 묶인 채, 모선 전압은 설정값보다 높은 해가 남는다.
+  실제 발전기라면 이 상태에서 무효전력을 줄인다.
+- 이런 해가 1년에 14,995대·시간 나온다.
+- 그 결과 광양, 여수, 순천 등 12개 모선에 실제로는 생기지 않을 과전압이 잡혀, 위반이 1,200 h 정도 부풀려진다.
+
+**1,469 h는 이 문제를 바로잡은 계산이다.**
+- 되돌림을 넣은 MATPOWER 엔진의 결과다.
+- pandapower baseline과 위반 판정이 완전히 같다(1,469 h, 15개 모선). 보정 없이 그대로 쓴 OpenLoadFlow도 1,468 h, 15개 모선으로 거의 같다.
+- 늘어난 1,200 h 정도는 계산 방식 때문에 생긴 가짜 위반이다. 그 시간을 해소하는 조작은 실제 운영에 의미가 없으므로,
+  조상설비 계산은 1,469 h 엔진(`configs/baseline_2025_matpower.toml`)으로 했다.
+
 ## 1. 결과 요약
 
 | 항목 | baseline | 조상설비 조작 후 |
