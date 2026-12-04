@@ -12,9 +12,10 @@ pip install -e ".[baseline,test]"
 python -m ems.baseline --config configs/baseline_2025.toml --out results/baseline_2025 --report
 ```
 
-같은 계산을 [PowSyBl OpenLoadFlow](https://github.com/powsybl/powsybl-open-loadflow)로도 돌려 비교했다
-(`configs/baseline_2025_olf.toml`, 위반 모선 15개 동일, 전압 차 최대 3.2×10⁻⁴ pu):
-[docs/baseline_olf_compare.md](docs/baseline_olf_compare.md).
+같은 계산을 [PowSyBl OpenLoadFlow](https://github.com/powsybl/powsybl-open-loadflow)와
+[MATPOWER 8.1](https://matpower.org)(GNU Octave)로도 돌려 비교했다. 세 엔진 모두 위반 모선 15개가 같고,
+MATPOWER와 pandapower는 위반 판정까지 완전히 일치한다:
+[docs/baseline_engine_compare.md](docs/baseline_engine_compare.md).
 
 ## Voltage Schedule Control (VSC)
 

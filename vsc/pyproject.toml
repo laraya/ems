@@ -19,6 +19,7 @@ test = ["pytest>=7"]
 openreac = ["pypowsybl>=1.17", "pyomo>=6.7"]
 baseline = ["pandapower>=3.0", "numba>=0.59", "matplotlib>=3.7"]
 baseline-olf = ["pypowsybl>=1.17", "matplotlib>=3.7"]
+baseline-matpower = ["matpower>=8.1", "oct2py>=5", "matplotlib>=3.7"]  # plus GNU Octave
 
 [project.scripts]
 ems-vsc = "ems.vsc.cli:main"

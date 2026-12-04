@@ -42,14 +42,15 @@ KPG 193 v2.0.0 2025년 데이터(193모선, 8,760시간)에 전압제어 없이 
 3. **기준(위상각) 모선의 Q 한계.** 분산 슬랙에서는 기준 모선도 P를 정하지 않으므로 다른 PV 모선처럼 Q 한계를 적용한다.
    기준 모선이 PQ가 되면 위상 기준을 남은 PV 발전기 중 Pmax가 가장 큰 발전기로 옮긴다(OpenLoadFlow와 같은 방식).
    처음에는 기준 모선을 PV로 고정해, 남동부 기준 모선 190의 G181이 Qmin(−520 Mvar)을 넘어 최대 −765 Mvar를 흡수한 시간이
-   56 h 있었다. OpenLoadFlow와 비교하다 찾아 고쳤다([엔진 비교](baseline_olf_compare.md)).
+   56 h 있었다. OpenLoadFlow와 비교하다 찾아 고쳤다([엔진 비교](baseline_engine_compare.md)).
 
 ## 2. 검증
 
 | 항목 | 결과 |
 |---|---|
 | 케이스 운전점 재현 (2025-01-01 1시 케이스 Pg·Vg, 단일 슬랙) | MATPOWER 해와 모선 전압 차 최대 **7×10⁻¹⁰ pu**, 위상차 3.5×10⁻⁸° (`tests/test_baseline.py`) |
-| **같은 모델의 PowSyBl OpenLoadFlow (`engine = "openloadflow"`)와 비교** (8,737 h) | 모선 전압 차 평균 **1.2×10⁻⁵ pu**, 99 % 7×10⁻⁵, 최대 3.2×10⁻⁴ pu. 위반 모선 15개 동일, 위반 시간 1,469 / 1,466 h, 손실 차 0.001 %. 자세한 내용: [엔진 비교](baseline_olf_compare.md) |
+| **같은 조건의 MATPOWER 8.1 (`engine = "matpower"`)과 비교** (8,737 h) | 모선 전압 차 평균 **8×10⁻⁷ pu**, 최대 1.8×10⁻⁴ pu. 위반 판정 완전히 일치 (1,469 h, 모선·시간 2,923) |
+| **같은 조건의 PowSyBl OpenLoadFlow (`engine = "openloadflow"`)와 비교** (8,737 h) | 모선 전압 차 평균 1.0×10⁻⁵ pu, 최대 1.6×10⁻⁴ pu. 위반 모선 15개 동일, 위반 시간 1,469 / 1,465 h. 자세한 내용: [엔진 비교](baseline_engine_compare.md) |
 | 기존 `ems.openreac` OLF baseline과 비교 (둘 다 수렴한 8,751 h) | 전압 차 평균 5.2×10⁻⁵ pu, 99 % 1.1×10⁻³, 최대 0.0086 pu. 1.05 pu 초과 시간 1,474 / 1,468 h, 손실 6,306.7 / 6,309.9 GWh. 수력 전압 설정값 등 모델이 조금 달라 생기는 차이 |
 | 조류계산 수렴 | 8,760 / 8,760 h |
 
@@ -147,10 +148,11 @@ git clone --depth 1 https://github.com/agm-center/kpg-193.git data/kpg-193
 python -m ems.baseline --config configs/baseline_2025.toml --out results/baseline_2025 --report
 ```
 
-같은 계산을 PowSyBl OpenLoadFlow로 하려면 `pip install pypowsybl` 후 `configs/baseline_2025_olf.toml`(`engine = "openloadflow"`)을
-쓴다. 두 결과 비교는 `python -m ems.baseline.compare` ([엔진 비교](baseline_olf_compare.md)).
+같은 계산을 PowSyBl OpenLoadFlow(`configs/baseline_2025_olf.toml`, `pip install pypowsybl`)나 MATPOWER 8.1
+(`configs/baseline_2025_matpower.toml`, GNU Octave + `pip install matpower oct2py`)로도 할 수 있다.
+결과 비교는 `python -m ems.baseline.compare --runs ...` ([엔진 비교](baseline_engine_compare.md)).
 
-4코어로 연간 약 5분이다(OpenLoadFlow 엔진은 약 2분). `--report`를 빼고 계산만 한 뒤 `python -m ems.baseline.report --config ... --out ...`로
+4코어로 연간 약 5분이다(OpenLoadFlow 엔진 약 2분, MATPOWER 엔진 약 3분). `--report`를 빼고 계산만 한 뒤 `python -m ems.baseline.report --config ... --out ...`로
 표·그래프만 다시 만들 수 있다. `--days 1-31`로 일부 기간만 계산할 수 있고, `parts/`에서 이어서 계산한다.
 
 | 출력 | 내용 |
@@ -167,7 +169,7 @@ python -m ems.baseline --config configs/baseline_2025.toml --out results/baselin
 | `report/report.md`, `fig_*.png` | 표와 그래프 |
 
 설정(`BaselineConfig`): `voltage_limits.<kV>.vmin/vmax`(기본 0.95/1.05), `violation_tol_pu`(10⁻⁴),
-`engine`(`pandapower`/`openloadflow`), `hvdc_q_mode`(`case`/`zero`/`pv`), `hydro_q_ratio`(0.5), `loss_factor`(0.012), `enforce_q_lims`, `distributed_slack`,
+`engine`(`pandapower`/`openloadflow`/`matpower`), `hvdc_q_mode`(`case`/`zero`/`pv`), `hydro_q_ratio`(0.5), `loss_factor`(0.012), `enforce_q_lims`, `distributed_slack`,
 `workers`.
 
 ## 5. 한계

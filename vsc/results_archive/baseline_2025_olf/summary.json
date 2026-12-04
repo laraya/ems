@@ -29,14 +29,14 @@
     "ok": 8735,
     "min_gen_excess": 25
   },
-  "vmin_pu": 0.968080241320009,
-  "vmax_pu": 1.0601941898675842,
-  "hours_with_bus_outside_limits": 1469,
-  "hours_with_bus_over": 1469,
+  "vmin_pu": 0.9680769438431459,
+  "vmax_pu": 1.0601854169188902,
+  "hours_with_bus_outside_limits": 1468,
+  "hours_with_bus_over": 1468,
   "hours_with_bus_under": 0,
-  "bus_hours_outside_limits": 2928,
-  "annual_losses_gwh": 6296.335361573843,
+  "bus_hours_outside_limits": 2925,
+  "annual_losses_gwh": 6296.887389100061,
   "hours_with_q_limited_units": 8723,
   "hours_with_units_p_outside_limits": 0,
-  "runtime_seconds": 127.1
+  "runtime_seconds": 115.1
 }

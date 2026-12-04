@@ -74,10 +74,13 @@ class OLFModel:
             self.hyd_pos.append((g[0], i, ds.cap_hydro[i] if g[0] == "H" else ds.cap_psh[i]))
         n.update_generators(id=self.hyd_ids,
                             target_v=[bus_vset.get(int(g[1:]), 1.0) * kv_of[int(g[1:])] for g in self.hyd_ids])
-        # distribution key: conventional units by Pmax, hydro / PSH not participating
+        # distribution key: conventional units in proportion to Pmax, hydro / PSH
+        # not participating. With PROPORTIONAL_TO_GENERATION_P_MAX OpenLoadFlow
+        # uses maxP / droop as participation factor, so the droop must be the
+        # same for every unit (droop = Pmax would share the slack equally).
         n.create_extensions("activePowerControl", id=self.conv_ids + self.hyd_ids,
                             participate=[True] * len(self.conv_ids) + [False] * len(self.hyd_ids),
-                            droop=list(self.pmax) + [0.0] * len(self.hyd_ids))
+                            droop=[4.0] * (len(self.conv_ids) + len(self.hyd_ids)))
         self.vl_ids = [f"VL{b}" for b in ds.bus_ids]
         self.params = pp.loadflow.Parameters(
             use_reactive_limits=True, distributed_slack=True,

@@ -49,6 +49,10 @@ def _init(cfg: BaselineConfig) -> None:
         from .olf import OLFModel
 
         _M = OLFModel(ds, cfg)
+    elif cfg.engine == "matpower":
+        from .mpw import MatpowerModel
+
+        _M = MatpowerModel(ds, cfg)
     else:
         from .network import BaselineModel
 
