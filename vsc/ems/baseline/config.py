@@ -45,7 +45,10 @@ class BaselineConfig:
     # through pypowsybl, ems.baseline.olf) or "matpower" (MATPOWER 8 in GNU
     # Octave through oct2py, ems.baseline.mpw)
     engine: str = "pandapower"
-    enforce_q_lims: bool = True
+    # Reactive limits of the units. MATPOWER with native = true also takes the
+    # integer values of its pf.enforce_q_lims: 0 off, 1 all violating units
+    # converted to PQ at once, 2 one unit (largest violation) per round.
+    enforce_q_lims: bool | int = True
     # Distribute the slack over the committed conventional units in proportion
     # to Pmax (OpenLoadFlow PROPORTIONAL_TO_GENERATION_P_MAX in ems.openreac).
     distributed_slack: bool = True
@@ -85,6 +88,11 @@ class BaselineConfig:
             raise ValueError("hvdc_q_mode must be 'case', 'zero' or 'pv'")
         if kw.get("engine", "pandapower") not in ("pandapower", "openloadflow", "matpower"):
             raise ValueError("engine must be 'pandapower', 'openloadflow' or 'matpower'")
+        q = kw.get("enforce_q_lims", True)
+        if q not in (0, 1, 2):
+            raise ValueError("enforce_q_lims must be true / false (or 0, 1, 2 with MATPOWER native)")
+        if q == 2 and not isinstance(q, bool) and not (kw.get("engine") == "matpower" and kw.get("native")):
+            raise ValueError("enforce_q_lims = 2 (one unit per round) needs engine = 'matpower' and native = true")
         return cls(**kw)
 
     @property

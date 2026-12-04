@@ -106,6 +106,7 @@ OLF는 되돌림을 하므로 이런 해가 0이다. OLF의 위반 모선 15개�
 한 시간(2025-06-09 19시, 광양·여수·순천)을 골라 `runpf`의 계산을 라운드별로 따라간 예는
 [가짜 과전압 한 시간 따라가 보기](fake_overvoltage_example.md)에 있다.
 MATPOWER 옵션(`pf.enforce_q_lims`, `cpf.enforce_q_lims`)의 동작은 [MATPOWER의 무효전력 한계 옵션](matpower_enforce_q_lims.md)에 정리했다.
+`pf.enforce_q_lims`를 2(한 대씩 전환)로 하면 위반이 1,466 h로 OLF와 거의 같아진다: [enforce_q_lims 0, 1, 2 비교](enforce_q_lims_compare.md).
 
 pandapower에서 이 문제를 처음 발견해 외부 루프로 되돌림을 넣었다([baseline 문서](baseline_pandapower.md) 1절,
 당시 위반 2,683 h). MATPOWER도 같은 방식이라 같은 결과가 나온다는 것을 이번에 확인했다.
