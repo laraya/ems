@@ -1,0 +1,14 @@
+{
+  "hours compared": 8737,
+  "mean |dV| (pu)": 1.1843870478774995e-05,
+  "p99 |dV| (pu)": 7.00000000000145e-05,
+  "max |dV| (pu)": 0.000320000000000098,
+  "bus-hours |dV| > 1e-3 pu": 0,
+  "violating bus-hours in both": 2915,
+  "violating bus-hours only pandapower": 8,
+  "violating bus-hours only OpenLoadFlow": 2,
+  "hours with a violation in both": 1465,
+  "hours with a violation only pandapower": 4,
+  "hours with a violation only OpenLoadFlow": 1,
+  "max |losses gap| (MW)": 5.359100000000012
+}

@@ -31,7 +31,7 @@ import pandas as pd
 from ems.openreac.dispatch import economic_dispatch
 from ems.vsc.dataset import DayProfile, KPGDataset
 
-from .config import BaselineConfig
+from .config import BaselineConfig, criterion_limits
 
 # MATPOWER column indices
 BUS_I, BUS_TYPE, PD, QD, VM, BASE_KV = 0, 1, 2, 3, 7, 9
@@ -39,20 +39,6 @@ F_BUS, T_BUS, BR_R, BR_X, BR_B, RATE_A, BR_STATUS = 0, 1, 2, 3, 4, 5, 10
 G_BUS, G_PG, G_QMAX, G_QMIN, G_VG, G_STATUS, G_PMAX, G_PMIN = 0, 1, 3, 4, 5, 7, 8, 9
 REF = 3
 F_HZ = 60.0
-
-
-def criterion_limits(ds: KPGDataset, cfg: BaselineConfig) -> tuple[np.ndarray, np.ndarray]:
-    """Per-bus (vmin, vmax) of the violation criterion, in case bus order."""
-    kv = ds.nominal_kv()
-    vmin = np.full(ds.n_bus, np.nan)
-    vmax = np.full(ds.n_bus, np.nan)
-    for level, lim in cfg.voltage_limits.items():
-        sel = kv == level
-        vmin[sel], vmax[sel] = lim.vmin, lim.vmax
-    if np.isnan(vmin).any():
-        missing = sorted(set(kv[np.isnan(vmin)].tolist()))
-        raise ValueError(f"no voltage_limits for nominal voltage(s) {missing} kV")
-    return vmin, vmax
 
 
 @dataclass
@@ -193,7 +179,7 @@ class BaselineModel:
         if not len(cand):
             on_idx = np.flatnonzero(on)
             cand = on_idx[[np.argmax(self.pmax[on_idx])]]
-        self.slack_gen = int(self.conv_idx[cand[0]])
+        self.slack_gen = self.slack_gen0 = int(self.conv_idx[cand[0]])
         net.gen.loc[self.slack_gen, "slack"] = True
         net.gen["slack_weight"] = 0.0
         if self.cfg.distributed_slack:
@@ -215,6 +201,9 @@ class BaselineModel:
         net.sgen.loc[self.mirror_idx, "in_service"] = False
         net.gen.loc[self.online, "in_service"] = True
         net.gen.loc[self.online, ["p_mw", "slack_weight"]] = self.start.to_numpy()
+        net.gen["slack"] = False
+        net.gen.at[self.slack_gen0, "slack"] = True
+        self.slack_gen = self.slack_gen0
         # reactive-limit state per regulated bus: 0 = PV, +1 = at Qmax, -1 = at Qmin
         self.qmode: dict[int, int] = {}
         self.back_switches: dict[int, int] = {}
@@ -255,8 +244,13 @@ class BaselineModel:
         voltage is on the side where the units would move back inside their
         limits: at Qmax with V > set-point, at Qmin with V < set-point
         (PQ -> PV, as OpenLoadFlow does; pandapower's ``enforce_q_lims`` only
-        switches PV -> PQ). The reference bus keeps its voltage. A bus that
-        has switched back ``max_back_switches`` times stays PQ."""
+        switches PV -> PQ). A bus that has switched back ``max_back_switches``
+        times stays PQ.
+
+        With a distributed slack the angle-reference bus is limited like any
+        other (as in OpenLoadFlow): when it becomes PQ the reference moves to
+        the remaining PV unit with the largest Pmax. With a single slack the
+        reference bus keeps its voltage."""
         net = self.net
         gen = net.gen.loc[self.online]
         slack_bus = int(net.gen.at[self.slack_gen, "bus"])
@@ -264,7 +258,7 @@ class BaselineModel:
         changed = False
         for b, grp in gen.groupby("bus"):
             b = int(b)
-            if b == slack_bus:
+            if b == slack_bus and not self.cfg.distributed_slack:
                 continue
             mode = self.qmode.get(b, 0)
             vset = float(grp.vm_pu.iloc[0])
@@ -272,6 +266,8 @@ class BaselineModel:
                 q = float(net.res_gen.loc[grp.index, "q_mvar"].sum())
                 qmax, qmin = float(grp.max_q_mvar.sum()), float(grp.min_q_mvar.sum())
                 new = 1 if q > qmax + 1e-4 else (-1 if q < qmin - 1e-4 else 0)
+                if new and b == int(net.gen.at[self.slack_gen, "bus"]) and not self._move_reference(b):
+                    continue  # no other PV unit left to hold the angle reference
                 if new:
                     self._to_pq(grp.index, new)
                     self.qmode[b] = new
@@ -285,6 +281,19 @@ class BaselineModel:
                     self.back_switches[b] = self.back_switches.get(b, 0) + 1
                     changed = True
         return changed
+
+    def _move_reference(self, bus: int) -> bool:
+        """Give the angle reference to the PV conventional unit with the largest
+        Pmax outside ``bus``; False if there is none."""
+        net = self.net
+        cand = [g for g in self.conv_idx if net.gen.at[g, "in_service"] and int(net.gen.at[g, "bus"]) != bus]
+        if not cand:
+            return False
+        new = cand[int(np.argmax(self.pmax[np.searchsorted(self.conv_idx, cand)]))]
+        net.gen["slack"] = False
+        net.gen.at[new, "slack"] = True
+        self.slack_gen = int(new)
+        return True
 
     def _to_pq(self, gens, side: int) -> None:
         net = self.net

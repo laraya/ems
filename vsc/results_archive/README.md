@@ -10,6 +10,7 @@
 | `openreac_baseline_2025_band095/` | 같은 계통(95대, 탭 중립)의 조작 없음 기준 | 같은 설정, `--mode baseline` |
 | `lossmin_sample_2025/{alpha0,lossmin}/` | 손실 최소화 시험: 계절별 1주(28일)의 α = 0(현재)과 α = 1(손실 최소). 문서 9절 | `configs/openreac_2025.toml`, `configs/openreac_2025_lossmin.toml`, `--days 15-21,105-111,196-202,288-294` |
 | `baseline_2025/` | 조작 없음 기준, **pandapower**, 위반 판정 0.95–1.05 pu(모든 전압), 원 케이스 계통(이상 변압기). 위반 표·그래프 `report/` — `docs/baseline_pandapower.md` | `ems.baseline`, `configs/baseline_2025.toml` |
+| `baseline_2025_olf/` | 같은 계산, **PowSyBl OpenLoadFlow** 엔진. pandapower와 비교 `compare/` — `docs/baseline_olf_compare.md` | `configs/baseline_2025_olf.toml` |
 | `baseline_2025_hvdc_pv/` | 같은 계산, HVDC 단자가 케이스 전압 설정값을 유지(민감도). 발전기 결과는 생략 | `configs/baseline_2025_hvdc_pv.toml` |
 
 | 파일 | 내용 |
@@ -18,7 +19,7 @@
 | `hourly_summary.csv` | 시간별 요약(OPF 상태, 손실, 대역 위반 모선 수 등) |
 | `shunt_schedule.csv` | 개폐형 조상설비 시간별 단계 |
 | `tap_schedule.csv.gz` | 변압기 시간별 탭 위치 (탭 제어 결과만) |
-| `generator_results.csv.gz` | (`baseline_2025`) 발전기 시간별 P, Q, 전압 설정값, Q 한계 도달 여부 |
+| `generator_results.csv.gz` | (`baseline_2025`, `baseline_2025_olf`) 발전기 시간별 P, Q, 전압 설정값, Q 한계 도달 여부 |
 | `report/` | (`baseline_*`) 위반 모선·구간 표(CSV), `report.md`, 그래프 |
 | `generator_voltage_schedule.csv.gz` | 발전기 시간별 전압 설정값 |
 | `bus_voltage.csv.gz` | OpenLoadFlow 모선 전압 (시간 × 모선) |

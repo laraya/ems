@@ -27,7 +27,6 @@ import pandas as pd
 from ems.vsc.dataset import HOURS, KPGDataset
 
 from .config import BaselineConfig
-from .network import BaselineModel
 
 log = logging.getLogger(__name__)
 
@@ -36,7 +35,7 @@ def _ts(year: int, day: int, hour: int) -> datetime:
     return datetime(year, 1, 1) + timedelta(days=day - 1, hours=hour - 1)
 
 
-_M: BaselineModel | None = None
+_M = None  # BaselineModel or OLFModel of this worker
 
 
 def _init(cfg: BaselineConfig) -> None:
@@ -45,7 +44,15 @@ def _init(cfg: BaselineConfig) -> None:
 
     warnings.filterwarnings("ignore", category=FutureWarning)
     logging.getLogger("pandapower").setLevel(logging.ERROR)
-    _M = BaselineModel(KPGDataset(cfg.year_root, cfg.year), cfg)
+    ds = KPGDataset(cfg.year_root, cfg.year)
+    if cfg.engine == "openloadflow":
+        from .olf import OLFModel
+
+        _M = OLFModel(ds, cfg)
+    else:
+        from .network import BaselineModel
+
+        _M = BaselineModel(ds, cfg)
 
 
 def _day(day: int, out: Path) -> tuple[int, dict]:
@@ -130,7 +137,7 @@ def run_year(cfg: BaselineConfig, out_dir: str | Path, days: list[int] | None = 
 
     conv = summ["loadflow"] == "CONVERGED"
     report = {
-        "year": cfg.year, "mode": "baseline", "engine": "pandapower", "hours": int(len(summ)),
+        "year": cfg.year, "mode": "baseline", "engine": cfg.engine, "hours": int(len(summ)),
         "voltage_limits_pu": {str(k): [v.vmin, v.vmax] for k, v in cfg.voltage_limits.items()},
         "violation_tol_pu": cfg.violation_tol_pu,
         "hvdc_q_mode": cfg.hvdc_q_mode, "distributed_slack": cfg.distributed_slack,

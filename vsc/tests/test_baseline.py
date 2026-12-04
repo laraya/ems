@@ -105,3 +105,29 @@ def test_month_ranges():
     assert _ranges([1, 2, 3, 5, 7, 8]) == "1–3, 5, 7–8"
     assert _ranges(list(range(1, 13))) == "1–12"
     assert _ranges([]) == ""
+
+
+def test_engine_option():
+    assert BaselineConfig.from_dict({"engine": "openloadflow"}).engine == "openloadflow"
+    with pytest.raises(ValueError):
+        BaselineConfig.from_dict({"engine": "bogus"})
+
+
+@needs_data
+def test_openloadflow_matches_pandapower(model):
+    """Same hour on both engines: identical model, so the voltages agree to
+    load-flow tolerance and the same units sit at a reactive limit."""
+    pytest.importorskip("pypowsybl")
+    from ems.baseline.olf import OLFModel
+
+    olf = OLFModel(model.ds, model.cfg)
+    for day, hour in ((1, 1), (68, 9)):  # 2025-03-09 08:00: reference bus 190 at Qmin
+        prof = model.ds.day(day)
+        ia, ib = model.set_hour(prof, hour), olf.set_hour(prof, hour)
+        assert model.run(warm=False)[0] and olf.run(warm=False)[0]
+        ra, rb = model.results(ia), olf.results(ib)
+        assert np.abs(ra["vm"] - rb["vm"]).max() < 5e-4
+        qa = set(ra["gens"].name[ra["q_limited"]])
+        qb = set(rb["gens"].name[rb["q_limited"]])
+        assert len(qa ^ qb) <= 1
+        assert abs(ra["losses_mw"] - rb["losses_mw"]) < 5
