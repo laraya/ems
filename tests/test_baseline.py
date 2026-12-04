@@ -183,3 +183,19 @@ def test_native_engines_single_slack():
     assert abs(ra["slack_mw"] - rb["slack_mw"]) < 1e-3
     with pytest.raises(ValueError):
         MatpowerModel(ds, BaselineConfig(data_root=ROOT, native=True, distributed_slack=True))
+
+
+@needs_data
+def test_shunt_relief_one_hour():
+    """2025-12-22 14:00, the smallest baseline violation (Sinan 139 at 1.05011
+    pu): switching in the Yeongam reactor alone clears it."""
+    from ems.baseline.shunt_relief import ShuntRelief
+
+    sr = ShuntRelief(BaselineConfig(data_root=ROOT))
+    sr.reproduce(356, 15)
+    base = sr.evaluate(())
+    assert base.n_viol == 1 and sr.ds.bus_ids[np.argmax(base.vm)] == 139
+    n, sols, _ = sr.search(max_ops=1)
+    assert n == 1 and len(sols) == 1
+    (k, s), = sols[0].ops
+    assert sr.dev[k].bus_id == 136 and sr.dev[k].steps[s] == -200
